@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<link rel="icon" type="image/svg+xml" href="icone.svg">
+<link rel="icon" type="image/png" sizes="512x512" href="icone-512.png">
+<link rel="apple-touch-icon" href="icone-180.png">
+<meta name="theme-color" content="#f8f7f2">
+<style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px/1.4 system-ui,-apple-system,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
+
+<title>Faixa Oculta</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=IBM+Plex+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400..600;1,6..72,400..500&display=swap">
+<link rel="stylesheet" href="componentes.css">
+<link rel="stylesheet" href="estilo.css">
+<script defer src="revista.js"></script>
+</head>
+<body>
+<header class="topo wrap">
+  <h1><a href="#inicio"><span class="sulcos" aria-hidden="true"></span>Faixa <em>Oculta</em></a></h1>
+  <span id="edline"></span>
+  <div class="atalhos">
+    <a href="#arquivo" aria-label="Buscar no arquivo"><span class="lupa"></span></a>
+    <a href="#estante" class="estante-link">Minha estante ↗</a>
+  </div>
+</header>
+<label class="edsel mono wrap" for="edicao-sel" hidden id="edsel-wrap">Edição <select id="edicao-sel"></select></label>
+<nav class="nav" aria-label="Seções">
+  <button id="menu" aria-expanded="false" aria-controls="abas" aria-label="Todas as seções">☰</button>
+  <div class="wrap abas" id="abas" role="tablist" aria-label="Seções da revista"></div>
+  <div class="wrap" id="chips"></div>
+</nav>
+
+<p class="wrap" id="aviso-local" hidden role="alert">Banco local fora de sincronia. Recarregue a página para tentar novamente.</p>
+<p class="wrap" id="aviso-leituras" hidden role="alert">Os resumos de notícias estão indisponíveis. As fontes originais continuam acessíveis.</p>
+<main id="main">
+  <div class="wrap estado" id="carregando">
+    <h3>abrindo a edição</h3>
+    <p>A capa, os lançamentos e os guias aparecem aqui assim que o arquivo da revista responder.</p>
+  </div>
+</main>
+
+<dialog class="leitura" id="leitura" lang="pt-BR" aria-label="Leitura da obra"></dialog>
+<dialog class="texto" id="texto" lang="pt-BR" aria-label="Leitura"></dialog>
+<dialog class="texto" id="dlg-foto" lang="pt-BR" aria-label="Foto do diário"></dialog>
+<dialog class="texto ida-dlg" id="dlg-ida" aria-labelledby="dlg-ida-tit"></dialog>
+<dialog class="texto convite-dlg" id="dlg-convite" aria-labelledby="dlg-convite-tit"></dialog>
+
+<aside class="dock" id="dock" hidden aria-label="Player">
+  <div class="wrap">
+    <div class="dock-top">
+      <span class="dock-capa" id="dock-capa" aria-hidden="true"></span>
+      <span class="dock-txt"><span class="dock-fonte" id="dock-fonte">Tocando</span><span class="tocando" id="dock-tocando"></span></span>
+      <span class="dock-acoes">
+        <button class="dock-btn" type="button" id="dock-ant" hidden aria-label="Disco anterior da fila" title="Disco anterior">‹</button>
+        <button class="dock-btn" type="button" id="dock-prox" hidden aria-label="Próximo disco da fila" title="Próximo disco">›</button>
+        <button class="dock-btn" type="button" id="dock-tam" aria-label="Ver faixas" title="Ver faixas">↕</button>
+        <button class="dock-btn" type="button" id="dock-fechar" aria-label="Fechar o player" title="Fechar">×</button>
+      </span>
+    </div>
+    <div id="dock-frame"></div>
+  </div>
+</aside>
+
+<footer>
+  <div class="wrap">
+    <div id="versoes"></div>
+    <p id="rodape-fontes">Cada disco traz a fonte da informação. Capas e links via Apple Music e Spotify.</p>
+    <a href="#inicio">Voltar à capa ↑</a></div></footer>
+</body>
+</html>

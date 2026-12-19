@@ -1,0 +1,4035 @@
+
+(() => {
+  const SECOES = {
+    radar: { titulo: "no seu radar", sub: "Lançamentos do mês, de quem você já ouve.", chip: "Seus artistas" },
+    descobertas: { titulo: "descobertas", sub: "Discos clássicos ou bem analisados pela crítica, ligados ao tema do mês, de artistas que você talvez não conheça.", chip: "Descobertas" },
+    brasil: { titulo: "brasil", sub: "O que a crítica brasileira consagrou, perto do seu lado inquieto.", chip: "Brasil" },
+    breve: { titulo: "em breve", sub: "Anunciados e previstos. Fique de olho.", chip: "Agenda" },
+  };
+  const hojeISO0 = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+  const MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+
+  const REVISTAS = {
+    cinema: {
+      ed: "cine_edicoes", it: "cine_itens", gu: "cine_guias", lista: "filmes", nome: "cinema",
+      secoes: {
+        cartaz: { titulo: "nos cinemas", sub: "Lançamentos: em cartaz ou estreando nos próximos dias." },
+        achados: { titulo: "achados no streaming", sub: "Filmes bons que já estão nas plataformas e talvez tenham passado batido." },
+        series: { titulo: "séries que acabam", sub: "Minisséries e séries limitadas: começo, meio e fim." },
+        pop: { titulo: "cultura pop", sub: "O que todo mundo está vendo e merece seu tempo, com leitura crítica." },
+        brasil: { titulo: "cinema brasileiro", sub: "Filmes nacionais recentes para ver agora." },
+        anime: { titulo: "anime do mês", sub: "Um eixo por mês, com clássicos e obras bem analisadas e onde ver no Brasil." },
+        breve: { titulo: "em breve", sub: "Estreias anunciadas para os próximos meses." },
+      },
+      rot: ["Quero ver", "Vi"], ler: "Ler a crítica", edicaoRot: "Cinema",
+      busca: (q) => [["Onde assistir", `https://www.justwatch.com/br/busca?q=${q}`], ["Letterboxd", `https://letterboxd.com/search/${q}/`]],
+    },
+    livros: {
+      ed: "livro_edicoes", it: "livro_itens", gu: "livro_guias", lista: "livros", nome: "livros",
+      secoes: {
+        lancamentos: { titulo: "lançamentos", sub: "Lançamentos: livros novos no Brasil, escolhidos pela qualidade e não pelo barulho." },
+        brasil: { titulo: "literatura brasileira", sub: "Ficção e crônica brasileiras, clássicas e contemporâneas." },
+        ideias: { titulo: "ideias", sub: "Não ficção curta: ciência, história, sociedade." },
+        achados: { titulo: "achados", sub: "Pérolas curtas, clássicos esquecidos e pequenas editoras." },
+        pop: { titulo: "cultura pop", sub: "Ficção científica, fantasia, thriller político e os livros de que todo mundo fala, com leitura crítica." },
+        quadrinhos: { titulo: "quadrinhos e mangá", sub: "Um eixo por mês, com clássicos e obras bem analisadas fora do mundo dos super-heróis, e edição brasileira conferida." },
+      },
+      rot: ["Quero ler", "Li"], ler: "Ler a resenha", edicaoRot: "Livros",
+      busca: (q) => [["Amazon", `https://www.amazon.com.br/s?k=${q}`], ["Google Play Livros", `https://play.google.com/store/search?q=${q}&c=books`], ["Estante Virtual", `https://www.estantevirtual.com.br/busca?q=${q}`], ["Goodreads", `https://www.goodreads.com/search?q=${q}`]],
+    },
+  };
+  const COLS_REV = ["cine_edicoes", "cine_itens", "cine_guias", "livro_edicoes", "livro_itens", "livro_guias", "leituras", "melhores", "obras", "consumidos"];
+  const S = { db: null, uid: null, edicoes: [], itens: [], guias: [], semanas: [], cultura: [], dias: [], cine_edicoes: [], cine_itens: [], cine_guias: [], livro_edicoes: [], livro_itens: [], livro_guias: [], leituras: [], melhores: [], obras: [], consumidos: [], agPedidos: [], pedForm: { url: "", data: "", comentario: "" }, pedMsg: "", pedBusy: false, esAberto: null, diaVista: "lista", diaMes: null, diaSel: null, locais: {}, assets: null, fotoMsg: {}, cMsg: {}, cBusy: {}, cTipo: "todos", cFormMsg: "", cForm: { texto: "", tipo: "", data: hojeISO0(), comentario: "", nota: "" }, obraAberta: null, obraMsg: {}, obraBusy: {}, selRev: {}, agenda: null, agQuando: "mes", agOnde: "todos", agTipo: "todos", agQ: "", agAbertos: {}, agRasc: {}, agNota: null, agDispOpen: false, agInfo: {}, agPlInfo: false, agArtistas: {}, agArtistasYT: {}, comentarios: {}, marcasEm: {}, idasMod: {}, idasDel: {}, notasNovas: [], fIda: { ano: String(new Date().getFullYear()), tipo: "todos" }, notaMsg: "", loaded: {}, marcas: {}, aval: {}, avalEm: {}, sel: null, selSem: null, selDia: null, aba: "inicio", filtro: "tudo", podeMarcar: false, falhou: false, noticiasSalvas: {}, filtroSalvas: false, visao: "nacional" };
+  const ABAS = [["inicio", "Capa"], ["hoje", "Boletim"], ["noticias", "Semana"], ["musica", "Música"], ["filmes", "Cinema"], ["livros", "Livros"], ["melhores", "Melhores do ano"], ["agenda", "Agenda"], ["diario", "Diário"], ["estante", "Estante"], ["arquivo", "Arquivo"]];
+  const DSEM = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+
+  // DOM helper: text only, never HTML from data.
+  function h(tag, attrs, ...kids) {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v == null || v === false) continue;
+      if (k === "class") e.className = v;
+      else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+      else e.setAttribute(k, v === true ? "" : v);
+    }
+    for (const k of kids.flat()) if (k != null && k !== false) e.append(k.nodeType ? k : String(k));
+    return e;
+  }
+  const str = (v) => (typeof v === "string" ? v : v == null ? "" : String(v));
+  const safeUrl = (u) => { u = str(u); return /^https:\/\//i.test(u) || u.startsWith("/_blob/") || /^capas\/[0-9a-f]{32}\.jpg$/.test(u) ? u : null; };
+
+  function fmtData(d) {
+    d = str(d);
+    let m;
+    if ((m = d.match(/^(\d{4})-(\d{2})-(\d{2})$/))) return `${+m[3]} ${MESES[+m[2] - 1]} ${m[1]}`;
+    if ((m = d.match(/^(\d{4})-(\d{2})$/))) return `${MESES[+m[2] - 1]} ${m[1]}`;
+    return d || "sem data";
+  }
+  function quandoAgenda(d) {
+    d = str(d);
+    let m;
+    if ((m = d.match(/^(\d{4})-(\d{2})-(\d{2})$/))) return [`${+m[3]} ${MESES[+m[2] - 1]}`, m[1]];
+    if ((m = d.match(/^(\d{4})-(\d{2})$/))) return [MESES[+m[2] - 1], m[1]];
+    if (d) return [d, "previsão"];
+    return ["sem data", "a confirmar"];
+  }
+
+  function links(a) {
+    const q = encodeURIComponent(`${str(a.artista)} ${str(a.album)}`.trim());
+    return h("div", { class: "links" },
+      h("a", { href: ytLista(a) ? `https://music.youtube.com/playlist?list=${ytLista(a)}` : `https://music.youtube.com/search?q=${q}`, target: "_blank", rel: "noopener" }, "YT Music"),
+      h("a", { href: safeUrl(a.spotify_url) || `https://open.spotify.com/search/${q}`, target: "_blank", rel: "noopener" }, "Spotify"),
+      h("a", { href: safeUrl(a.apple_url) || `https://music.apple.com/br/search?term=${q}`, target: "_blank", rel: "noopener" }, "Apple Music"),
+      safeUrl(a.fonte) ? h("a", { href: safeUrl(a.fonte), target: "_blank", rel: "noopener" }, "Fonte") : null);
+  }
+  // Embedded player: the album's YouTube Music playlist first (it plays whole albums without login; YouTube requires a
+  // visible player of at least 200x200, so it is a video card). Spotify as fallback, as a slim 80px bar: its embed plays
+  // only previews when the browser blocks Spotify's login cookie inside the frame.
+  const tocando = { url: null, grande: false };
+  const ytLista = (a) => (/^(OLAK5uy_|PL)[A-Za-z0-9_-]{16,40}$/.test(str(a.youtube_list)) ? str(a.youtube_list) : "");
+  function embedUrl(a) {
+    if (ytLista(a)) return `https://www.youtube-nocookie.com/embed/videoseries?list=${ytLista(a)}&rel=0`;
+    const sid = str(a.spotify_id) || (str(a.spotify_url).match(/album\/([A-Za-z0-9]{22})/) || [])[1];
+    if (sid && /^[A-Za-z0-9]{22}$/.test(sid)) return `https://open.spotify.com/embed/album/${sid}?utm_source=generator&theme=0`;
+    return null;
+  }
+  const fonteDe = (url) => (/spotify\.com/.test(url) ? "Spotify" : /list=/.test(url) ? "YouTube Music" : "Trailer");
+  function trailerUrl(a) {
+    const u = str(a.trailer_url);
+    const m = u.match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/);
+    return m ? `https://www.youtube-nocookie.com/embed/${m[1]}?autoplay=1&rel=0` : null;
+  }
+  function desenharPlayer() {
+    const dock = document.getElementById("dock");
+    const box = document.getElementById("dock-frame");
+    const frame = box.querySelector("iframe");
+    if (frame && !tocando.video) frame.style.height = (tocando.grande ? 352 : 80) + "px";
+    dock.classList.toggle("barra", !!tocando.url && !tocando.video && !tocando.grande);
+    document.body.classList.toggle("com-player", !!tocando.url);
+    document.body.classList.toggle("player-grande", !!tocando.url && tocando.grande && !tocando.video);
+    document.body.classList.toggle("player-video", !!tocando.url && !!tocando.video);
+    dock.hidden = !tocando.url;
+    const emFila = !!tocando.url && fila.lista.length > 0;
+    const ant = document.getElementById("dock-ant"), prox = document.getElementById("dock-prox");
+    ant.hidden = prox.hidden = !emFila;
+    ant.disabled = fila.i <= 0; prox.disabled = fila.i >= fila.lista.length - 1;
+    const tam = document.getElementById("dock-tam");
+    tam.hidden = !!tocando.video;
+    tam.setAttribute("aria-label", tocando.grande ? "Compactar" : "Ver faixas");
+    tam.title = tam.getAttribute("aria-label");
+    tam.textContent = tocando.grande ? "–" : "↕";
+  }
+  function tocar(url, quem, oque, video, capaDe) {
+    if (!url) return;
+    const box = document.getElementById("dock-frame");
+    if (tocando.url !== url) {
+      pararFila();
+      tocando.url = url;
+      tocando.video = !!video || /list=/.test(url);
+      video = tocando.video;
+      document.getElementById("dock-fonte").textContent = fonteDe(url);
+      const cx = document.getElementById("dock-capa");
+      cx.replaceChildren(...(capaDe ? [capa(capaDe)] : []));
+      cx.hidden = !capaDe;
+      const f = document.createElement("iframe");
+      f.src = url;
+      const trailer = fonteDe(url) === "Trailer";
+      f.title = `${trailer ? "Trailer" : "Player"}: ${oque}`;
+      f.loading = "eager";
+      if (video) f.className = "video";
+      f.allow = "autoplay *; clipboard-write; encrypted-media *; fullscreen; picture-in-picture";
+      box.replaceChildren(f);
+      const t = document.getElementById("dock-tocando");
+      t.replaceChildren(document.createTextNode(quem), h("em", null, oque));
+    }
+    desenharPlayer();
+    render();
+  }
+  function ouvir(a) { tocar(embedUrl(a), str(a.exibir_artista || a.artista), str(a.album), false, a); }
+  // "Ouvir a edição inteira": every album with a YouTube Music playlist, in magazine order, one after the other.
+  // The YouTube IFrame API tells when an album's last track ends; then the next album loads. Site only.
+  const fila = { lista: [], i: -1, yt: null };
+  let ytApi = null;
+  function carregarYT() {
+    if (ytApi) return ytApi;
+    ytApi = new Promise((ok, erro) => {
+      if (window.YT && window.YT.Player) return ok();
+      const antes = window.onYouTubeIframeAPIReady;
+      window.onYouTubeIframeAPIReady = () => { if (antes) antes(); ok(); };
+      const s = document.createElement("script");
+      s.src = "https://www.youtube.com/iframe_api";
+      s.onerror = () => { ytApi = null; erro(); };
+      document.head.append(s);
+    });
+    return ytApi;
+  }
+  function pararFila() { if (fila.yt) { try { fila.yt.destroy(); } catch (e) {} } fila.yt = null; fila.lista = []; fila.i = -1; }
+  function tocarFila(lista, i) {
+    if (!lista.length) return;
+    i = Math.max(0, Math.min(i, lista.length - 1));
+    if (fila.yt) { try { fila.yt.destroy(); } catch (e) {} fila.yt = null; }
+    fila.lista = lista; fila.i = i;
+    const a = lista[i], lid = ytLista(a);
+    tocando.url = `fila:${i}:${lid}`; tocando.video = true; tocando.grande = false;
+    document.getElementById("dock-fonte").textContent = `YouTube Music · disco ${i + 1} de ${lista.length}`;
+    const cx = document.getElementById("dock-capa");
+    cx.replaceChildren(capa(a)); cx.hidden = false;
+    document.getElementById("dock-tocando").replaceChildren(document.createTextNode(str(a.exibir_artista || a.artista)), h("em", null, str(a.album)));
+    const box = document.getElementById("dock-frame");
+    const alvo = document.createElement("div");
+    box.replaceChildren(alvo);
+    const simples = () => {
+      const f = document.createElement("iframe");
+      f.src = embedUrl(a); f.className = "video"; f.title = `Player: ${str(a.album)}`;
+      f.allow = "autoplay *; encrypted-media *; fullscreen; picture-in-picture";
+      box.replaceChildren(f);
+    };
+    carregarYT().then(() => {
+      if (fila.lista !== lista || fila.i !== i) return;
+      fila.yt = new window.YT.Player(alvo, {
+        host: "https://www.youtube-nocookie.com", width: "100%", height: "100%",
+        playerVars: { listType: "playlist", list: lid, autoplay: 1, rel: 0, playsinline: 1 },
+        events: {
+          onReady: (e) => { const f = e.target.getIframe(); if (f) { f.className = "video"; f.title = `Player: ${str(a.album)}`; } },
+          onStateChange: (e) => { if (e.data === 0) { const p = e.target, pl = p.getPlaylist() || []; if (p.getPlaylistIndex() >= pl.length - 1) proxFila(1); } },
+          onError: (e) => { const p = e.target, pl = p.getPlaylist() || []; if (pl.length && p.getPlaylistIndex() < pl.length - 1) p.nextVideo(); else proxFila(1); },
+        },
+      });
+    }, simples);
+    desenharPlayer();
+    render();
+  }
+  function proxFila(d) { const j = fila.i + d; if (fila.lista.length && j >= 0 && j < fila.lista.length) tocarFila(fila.lista, j); }
+  function botaoOuvirTudo(lista) {
+    lista = lista.filter((a) => ytLista(a));
+    if (S.modo !== "site" || lista.length < 2) return null;
+    const ativo = fila.lista.length > 0 && !!tocando.url && str(tocando.url).startsWith("fila:");
+    return h("button", { class: "ouvir", type: "button", "aria-pressed": String(ativo), onclick: () => tocarFila(lista, 0) },
+      ativo ? "Tocando a edição" : "Ouvir a edição inteira", h("small", { class: "ouvir-fonte" }, `${lista.length} discos em sequência`));
+  }
+  // Stremio opens a title by its IMDb id: the app link first, the web version as a fallback (some browsers and the claude.ai frame block app links).
+  function botaoStremio(a) {
+    const id = str(a.imdb);
+    const ok = /^tt\d{6,10}$/.test(id);
+    const tr = a.trakt ? safeUrl(a.trakt) : "";
+    if (!ok && !tr) return null;
+    const tipo = str(a.tipo) === "serie" ? "series" : "movie";
+    return h("span", { class: "stremio-g" },
+      ok ? h("a", { class: "stremio", href: `stremio:///detail/${tipo}/${id}`, title: "Abrir no app do Stremio" }, "Assistir no Stremio") : null,
+      ok ? h("a", { class: "stremio-web", href: `https://web.stremio.com/#/detail/${tipo}/${id}`, target: "_blank", rel: "noopener", title: "Abrir no Stremio Web" }, "web") : null,
+      tr ? h("a", { class: "stremio-web", href: tr, target: "_blank", rel: "noopener", title: "Abrir a página do título no Trakt para pôr na lista (Stremio e Nuvio sincronizam com o Trakt)" }, "+ lista Trakt") : null);
+  }
+  function botaoTrailer(a) {
+    if (S.modo !== "site") return null;
+    const url = trailerUrl(a);
+    if (!url) return null;
+    const ativo = tocando.url === url;
+    return h("button", { class: "trailer", type: "button", "aria-pressed": String(ativo), onclick: () => tocar(url, str(a.titulo), str(a.autor), true, { capa: a.capa, album: a.titulo, artista: a.autor, _tipo: a.tipo }) }, ativo ? "Passando" : "Ver trailer");
+  }
+  function botaoOuvir(a) {
+    if (S.modo !== "site") return null;
+    const url = embedUrl(a);
+    if (!url) return null;
+    const ativo = tocando.url === url;
+    return h("button", { class: "ouvir", type: "button", "aria-pressed": String(ativo), onclick: () => ouvir(a) }, ativo ? "Tocando" : "Ouvir aqui", h("small", { class: "ouvir-fonte" }, fonteDe(url) === "Spotify" ? "Spotify" : "YT Music"));
+  }
+
+  // Missing covers become a typographic sleeve, coloured by kind (disc, film, series, book...).
+  const PH = { filme: ["filme", "cinema"], serie: ["série", "teatro"], documentario: ["documentário", "festival"], ficcao: ["ficção", "livros"], contos: ["contos", "artes"], nao_ficcao: ["não ficção", "outros"], quadrinhos: ["quadrinhos", "erudita"] };
+  function capa(a, cls) {
+    const src = safeUrl(a.capa);
+    const nome = str(a.exibir_artista || a.artista);
+    if (src) return h("img", { src, alt: `Capa de ${str(a.album)}, de ${nome}`, loading: "lazy", class: cls || null });
+    const [rot, cor] = PH[str(a._tipo)] || [a._tipo ? str(a._tipo) : "disco", a._tipo ? "outros" : "musica"];
+    let v = 0;
+    for (const ch of str(a.album) + nome) v = (v * 31 + ch.charCodeAt(0)) % 997;
+    return h("div", { class: "ph" + (cls ? " " + cls : ""), role: "img", "aria-label": `${str(a.album)}, de ${nome}`, style: `--phc:var(--t-${cor})`, "data-v": v % 3 },
+      h("span", { class: "ph-in", "aria-hidden": "true" },
+        h("span", { class: "ph-k" }, rot),
+        h("span", { class: "ph-t" }, str(a.album) || nome),
+        h("span", { class: "ph-a" }, nome)));
+  }
+  function marcas(key, rot) {
+    const [rQuero, rFeito] = rot || ["Quero ouvir", "Ouvi"];
+    const cur = S.marcas[key];
+    const b = (k, label) => h("button", {
+      class: "mk", type: "button", "data-k": k, "aria-pressed": String(cur === k), disabled: !S.podeMarcar,
+      title: S.podeMarcar ? null : "Entre no claude.ai para guardar marcações",
+      onclick: () => marcar(key, cur === k ? null : k),
+    }, k === "quero" ? h("span", { class: "dot", "aria-hidden": "true" }) : null, label);
+    return h("div", { class: "marks" }, b("quero", rQuero), b("ouvi", rFeito), botaoConsumido(key, rot), avaliacao(key));
+  }
+  // Thumbs up/down on any recommendation or news note. The monthly and daily routines read them (estado.avaliacoes)
+  // to tune what the magazine recommends and covers.
+  function avaliacao(key) {
+    const cur = S.aval[key];
+    const b = (v, label, txt) => h("button", { type: "button", "data-v": v, "aria-pressed": String(cur === v), "aria-label": txt, title: S.podeMarcar ? txt : "Entre no claude.ai para guardar avaliações",
+      disabled: !S.podeMarcar, onclick: () => avaliar(key, cur === v ? null : v) }, label);
+    return h("span", { class: "rate", role: "group", "aria-label": "Avaliar esta recomendação" }, b("up", "👍", "Acertou, quero mais assim"), b("down", "👎", "Não é para mim"));
+  }
+  function selo(cur, kind) {
+    if (cur === "quero") return h("span", { class: "mark-dot", title: "Na sua fila" });
+    if (cur === "ouvi") return h("span", { class: "mark-ok mono" }, "ouvido");
+    return null;
+  }
+
+  function card(it) {
+    const key = it._id;
+    const meta = [fmtData(it.data || it.ano), it.formato, it.selo, it.genero].map(str).filter(Boolean);
+    const abrir = () => abrirLeitura(key);
+    const nome = str(it.exibir_artista || it.artista);
+    return h("article", { class: "card" },
+      h("div", { class: "cover" }, h("button", { class: "abre", type: "button", onclick: abrir, "aria-label": `Abrir a página de ${str(it.album)}, de ${nome}` }, capa(it)), selo(S.marcas[key])),
+      h("button", { class: "abre", type: "button", onclick: abrir }, h("span", { class: "art-name" }, nome), h("span", { class: "alb" }, str(it.album))),
+      h("div", { class: "meta mono" }, meta.map((m) => h("span", null, m))),
+      it.texto || it.nota ? h("p", { class: "txt" }, str(it.texto || it.nota)) : null,
+      it.recepcao ? h("p", { class: "rec" }, str(it.recepcao)) : null,
+      it.ponte ? h("p", { class: "ponte" }, "Para quem gosta de ", h("b", null, str(it.ponte))) : null,
+      it._semLeitura ? null : badgeAoVivo(it.exibir_artista, it.artista),
+      it._semLeitura ? null : h("button", { class: "ler", type: "button", onclick: abrir }, Array.isArray(it.resenha) && it.resenha.length ? "Ler a resenha" : "Abrir o disco"),
+      h("div", { class: "acts" }, it._semLeitura ? null : botaoOuvir(it), marcas(key, it._rot)),
+      links(it));
+  }
+
+  function secaoNum(n) { return String(n).padStart(2, "0"); }
+
+  function blocoSecao(sec, itens, n) {
+    const def = SECOES[sec] || { titulo: sec, sub: "" };
+    const head = h("div", { class: "sec-head" }, h("span", { class: "num", "aria-hidden": "true" }, secaoNum(n)), h("h3", null, def.titulo), h("p", null, def.sub));
+    let corpo;
+    if (!itens.length) corpo = h("p", { class: "vazio" }, "Nada nesta seção nesta edição.");
+    else if (sec === "breve") {
+      corpo = h("ol", { class: "agenda" }, itens.map((it) => {
+        const [q, sub] = quandoAgenda(it.data);
+        return h("li", null,
+          h("div", { class: "quando" }, q, h("small", null, sub)),
+          capa(it),
+          h("div", { style: "min-width:0" },
+            h("p", { class: "art-name" }, str(it.exibir_artista || it.artista)),
+            h("p", { class: "alb" }, str(it.album), " ", it.status ? h("span", { class: "pill" }, str(it.status)) : null),
+            it.texto ? h("p", { class: "txt" }, str(it.texto)) : null,
+            h("div", { class: "acts" }, h("button", { class: "ler", type: "button", onclick: () => abrirLeitura(it._id) }, "Ler mais"), botaoOuvir(it), marcas(it._id), links(it))));
+      }));
+    } else corpo = h("div", { class: "grid" }, itens.map(card));
+    return h("section", { class: "secao", id: sec }, h("div", { class: "wrap" }, head, corpo));
+  }
+
+  function blocoGuia(g, n) {
+    const albuns = Array.isArray(g.albuns) ? g.albuns : [];
+    return h("section", { class: "spread", id: g._id },
+      h("div", { class: "wrap" },
+        h("div", { style: "min-width:0" },
+          h("div", { class: "tipo mono" }, h("span", { class: "dot", "aria-hidden": "true" }), `Guia · ${str(g.tipo)}`),
+          h("h3", null, str(g.titulo)),
+          g.subtitulo ? h("p", { class: "sub" }, str(g.subtitulo)) : null,
+          g.texto ? h("p", { class: "corpo" }, str(g.texto)) : null,
+          g.ponte ? h("p", { class: "ponte" }, "Ponte com o que você ouve: ", h("b", null, str(g.ponte))) : null),
+        h("ol", { class: "tracks", "aria-label": `Discos do guia ${str(g.titulo)}` }, albuns.map((a, i) => {
+          const key = `${g._id}~${i}`;
+          const abrir = () => abrirLeitura(key);
+          return h("li", null,
+            h("span", { class: "tn", "aria-hidden": "true" }, i + 1),
+            h("button", { class: "abre", type: "button", onclick: abrir, "aria-label": `Abrir a página de ${str(a.album)}, de ${str(a.artista)}` }, capa(a)),
+            h("div", { style: "min-width:0" },
+              h("button", { class: "abre", type: "button", onclick: abrir }, h("span", { class: "t-art" }, str(a.artista)), " · ", h("span", { class: "t-alb" }, str(a.album)), a.ano ? h("span", { class: "mono", style: "opacity:.7" }, ` · ${str(a.ano)}`) : null),
+              a.nota ? h("p", { class: "t-nota" }, str(a.nota)) : null,
+              badgeAoVivo(a.artista),
+              h("div", { class: "acts" }, h("button", { class: "ler", type: "button", onclick: abrir }, Array.isArray(a.resenha) && a.resenha.length ? "Ler a resenha" : "Abrir o disco"), botaoOuvir(a), marcas(key), links(a))));
+        }))));
+  }
+
+  function blocoCapa(ed, it) {
+    if (!it) return null;
+    return h("section", { class: "wrap capa", id: "capa" },
+      h("div", { class: "capa-img" }, capa(it), h("div", { class: "badge", "aria-hidden": "true" }, "Matéria de capa")),
+      h("div", { style: "min-width:0" },
+        h("div", { class: "kicker mono" }, `Edição nº ${str(ed.numero)} · ${str(ed.mes)}`),
+        h("h2", null, str(ed.manchete || it.album)),
+        ed.editorial ? h("p", { class: "lede" }, str(ed.editorial)) : null,
+        h("p", { class: "album-line" }, str(it.exibir_artista || it.artista), " — ", h("em", null, str(it.album))),
+        h("div", { class: "meta mono", style: "margin:8px 0 10px" }, [fmtData(it.data), it.formato, it.selo].map(str).filter(Boolean).map((m) => h("span", null, m))),
+        it.texto ? h("p", { class: "txt", style: "margin:0 0 10px" }, str(it.texto)) : null,
+        it.recepcao ? h("p", { class: "rec", style: "margin:0 0 14px" }, str(it.recepcao)) : null,
+        h("div", { class: "acts", style: "gap:14px 20px" }, h("button", { class: "ler", type: "button", onclick: () => abrirLeitura(it._id) }, "Ler a matéria de capa"), botaoOuvir(it), marcas(it._id)),
+        h("div", { style: "margin-top:10px" }, links(it))));
+  }
+
+  // "Em profundidade": the month's highlight seen through the artist behind it, with more of the work and what it influenced.
+  function blocoProfundo(ed, nome) {
+    const p = ed.aprofundamento;
+    if (!p || typeof p !== "object") return null;
+    const lista = (xs, f) => (arr(xs).length ? h("ul", null, arr(xs).map(f)) : null);
+    return h("section", { class: "prof", id: `profundo-${nome}` }, h("div", { class: "wrap" },
+      h("div", { class: "kicker mono" }, `Em profundidade · ${str(p.sobre)}`),
+      h("h2", null, str(p.titulo)),
+      p.linha_fina ? h("p", { class: "p-linha" }, str(p.linha_fina)) : null,
+      h("div", { class: "p-cols" },
+        h("div", { class: "p-txt" }, arr(p.texto).map((x) => h("p", null, str(x)))),
+        h("div", null,
+          arr(p.mais_da_obra).length ? h("h4", null, "Mais da obra") : null,
+          lista(p.mais_da_obra, (o) => h("li", null, h("b", null, [str(o.titulo), str(o.ano)].filter(Boolean).join(" · ")), o.nota ? h("small", null, str(o.nota)) : null)),
+          arr(p.influenciados).length ? h("h4", null, "Quem veio depois, e como") : null,
+          lista(p.influenciados, (o) => h("li", null, h("b", null, [str(o.artista), str(o.obra), str(o.ano)].filter(Boolean).join(" · ")), o.como ? h("small", null, str(o.como)) : null)),
+          arr(p.fontes).length ? h("p", { class: "p-fontes" }, "Fontes: ", arr(p.fontes).map((f, i) => [i ? " · " : "", fonteLink(f.url, str(f.fonte))])) : null))));
+  }
+
+  function blocoPerfil(ed) {
+    const p = Array.isArray(ed.perfil) ? ed.perfil : [];
+    if (!p.length) return null;
+    return h("section", { class: "perfil", id: "perfil" }, h("div", { class: "wrap" },
+      h("div", { class: "perfil-head" }, h("h3", null, "como lemos o seu ouvido"), h("span", { class: "mono", style: "color:var(--muted)" }, `${p.length} territórios`)),
+      h("div", { class: "perfil-grid" }, p.map((c) => h("div", { class: "cluster" },
+        h("b", null, str(c.nome)), c.desc ? h("p", null, str(c.desc)) : null,
+        h("div", { class: "art" }, (Array.isArray(c.artistas) ? c.artistas : []).map(str).join(" · "))))),
+      Array.isArray(ed.habitos) && ed.habitos.length ? h("ul", { class: "habitos" }, ed.habitos.map((x) => h("li", null, h("span", { class: "dot", "aria-hidden": "true" }), str(x)))) : null,
+      ed.fontes_perfil ? h("p", { class: "fonte-nota" }, str(ed.fontes_perfil)) : null));
+  }
+
+  function listaFila() {
+    const lista = [];
+    for (const it of S.itens) if (S.marcas[it._id] === "quero") lista.push({ ...it, _key: it._id, _de: SECOES[it.secao]?.chip || "" });
+    for (const g of S.guias) (g.albuns || []).forEach((a, i) => { const k = `${g._id}~${i}`; if (S.marcas[k] === "quero") lista.push({ ...a, _id: k, _key: k, _de: `Guia: ${str(g.titulo)}` }); });
+    for (const c of S.cultura) if (S.marcas[c._id] === "quero") {
+      const livro = c.tipo === "livro";
+      lista.push({ _id: c._id, artista: c.autor, album: c.titulo, capa: c.capa, texto: c.olho, genero: c.tempo, _semLeitura: true, _de: livro ? "Livro" : c.tipo === "serie" ? "Série" : "Filme", _rot: livro ? ["Quero ler", "Li"] : ["Quero ver", "Vi"] });
+    }
+    for (const cfg of Object.values(REVISTAS)) {
+      const obra = (o, k) => ({ _id: k, artista: o.autor, album: o.titulo, capa: o.capa, texto: o.olho, genero: o.tempo, _de: cfg.edicaoRot, _rot: cfg.rot });
+      for (const it of S[cfg.it]) if (S.marcas[it._id] === "quero") lista.push(obra(it, it._id));
+      for (const g of S[cfg.gu]) arr(g[cfg.lista]).forEach((o, i) => { const k = `${g._id}~${i}`; if (S.marcas[k] === "quero") lista.push(obra(o, k)); });
+    }
+    return lista;
+  }
+  function blocoFila() {
+    const lista = listaFila();
+    const head = h("div", { class: "sec-head" }, h("span", { class: "num", "aria-hidden": "true" }, h("span", { class: "dot" })), h("h3", null, "minha fila"), h("p", null, "Tudo o que você marcou como quero ouvir, ver ou ler, em todas as edições."));
+    const corpo = !S.podeMarcar ? h("p", { class: "vazio" }, "Entre no claude.ai para guardar e ver sua fila.")
+      : !lista.length ? h("p", { class: "vazio" }, "Sua fila está vazia. Toque em \"Quero ouvir\" em qualquer disco.")
+      : h("div", { class: "grid" }, lista.map((a) => { const c = card(a); c.insertBefore(h("div", { class: "mono", style: "color:var(--sec)" }, a._de), c.children[1]); return c; }));
+    return h("section", { class: "secao", id: "fila" }, h("div", { class: "wrap" }, head, corpo, blocoSync()));
+  }
+
+  // ---------- Tabs: news, themes, films, books ----------
+  const arr = (v) => (Array.isArray(v) ? v : []);
+  function estado(titulo, texto) { return h("div", { class: "wrap estado" }, h("h3", null, titulo), h("p", null, texto)); }
+  function fmtPeriodo(a, b) {
+    const pa = str(a).split("-"), pb = str(b).split("-");
+    if (pa.length < 3 || pb.length < 3) return [fmtData(a), fmtData(b)].filter(Boolean).join(" a ");
+    const mesA = MESES[+pa[1] - 1], mesB = MESES[+pb[1] - 1];
+    return mesA === mesB ? `${+pa[2]} a ${+pb[2]} ${mesB} ${pb[0]}` : `${+pa[2]} ${mesA} a ${+pb[2]} ${mesB} ${pb[0]}`;
+  }
+  function semanaAtual() { return S.semanas.find((s) => s._id === S.selSem) || S.semanas[0]; }
+  function seletorSemana(s) {
+    if (S.semanas.length < 2) return null;
+    return h("label", { class: "edsel mono", for: "semana-sel" }, "Semana ",
+      (() => { const sel = h("select", { id: "semana-sel", onchange: (e) => { S.selSem = e.target.value; render(); window.scrollTo(0, 0); } }, S.semanas.map((x) => h("option", { value: x._id }, fmtPeriodo(x.inicio, x.fim)))); sel.value = s._id; return sel; })());
+  }
+  // Clean readings: our own summary of an article or review (never the full text), with the link to the original.
+  const urlChave = (u) => str(u).replace(/[?#].*$/, "").replace(/\/+$/, "").replace(/^https?:\/\/(www\.)?/, "").toLowerCase();
+  let idxLeituras = null;
+  function leituraDe(url) {
+    if (!idxLeituras) { idxLeituras = new Map(); for (const l of S.leituras) if (l.url) idxLeituras.set(urlChave(l.url), l); }
+    return url ? idxLeituras.get(urlChave(url)) : null;
+  }
+  const criticasDe = (ref) => S.leituras.filter((l) => l.ref === ref).sort((a, b) => (Number(a.ordem) || 9) - (Number(b.ordem) || 9));
+  function corpoLeitura(l, comTitulo) {
+    return [
+      h("div", { class: "lt-meta mono" }, h("b", null, str(l.fonte)), [l.autor, l.data ? fmtData(l.data) : ""].map(str).filter(Boolean).join(" · "), l.nota ? h("span", { class: "lt-nota" }, str(l.nota)) : null),
+      comTitulo && l.titulo ? h("h3", { class: "lt-tit" }, str(l.titulo)) : null,
+      ...arr(l.resumo).map((p) => h("p", null, str(p))),
+      arr(l.pontos).length ? h("ul", { class: "lt-pontos" }, arr(l.pontos).map((x) => h("li", null, str(x)))) : null,
+      l.citacao ? h("blockquote", { class: "lt-cit" }, `“${str(l.citacao)}”`) : null,
+      safeUrl(l.url) ? h("a", { class: "lt-orig", href: safeUrl(l.url), target: "_blank", rel: "noopener" }, `Ler o texto completo em ${str(l.fonte) || "site original"} ↗`) : null,
+    ];
+  }
+  // Tela cheia para o leitor: usa a Fullscreen API e, onde ela não existe (iOS), uma classe que ocupa a janela toda.
+  function emTelaCheia(dlg) { return document.fullscreenElement === dlg || dlg.classList.contains("fs-lt"); }
+  function alternarTelaCheia(dlg) {
+    if (document.fullscreenElement === dlg) { document.exitFullscreen().catch(() => {}); return; }
+    if (dlg.classList.contains("fs-lt")) { dlg.classList.remove("fs-lt"); atualizarBotoesTelaCheia(dlg); return; }
+    const req = dlg.requestFullscreen && dlg.requestFullscreen();
+    if (req && req.catch) req.catch(() => { dlg.classList.add("fs-lt"); atualizarBotoesTelaCheia(dlg); });
+    else if (!req) { dlg.classList.add("fs-lt"); atualizarBotoesTelaCheia(dlg); }
+  }
+  function atualizarBotoesTelaCheia(dlg) {
+    const on = emTelaCheia(dlg);
+    dlg.querySelectorAll(".fs-btn").forEach((b) => { b.textContent = on ? "⤢ Sair da tela cheia" : "⛶ Tela cheia"; b.setAttribute("aria-pressed", String(on)); });
+  }
+  function botaoTelaCheia(dlg) {
+    const b = h("button", { class: "l-btn fs-btn", type: "button", title: "Ler em tela cheia, sem distrações", "aria-pressed": String(emTelaCheia(dlg)), onclick: () => alternarTelaCheia(dlg) }, emTelaCheia(dlg) ? "⤢ Sair da tela cheia" : "⛶ Tela cheia");
+    return b;
+  }
+  document.addEventListener("fullscreenchange", () => { for (const id of ["texto", "leitura"]) { const d = document.getElementById(id); if (d) atualizarBotoesTelaCheia(d); } });
+  for (const id of ["texto", "leitura"]) { const d = document.getElementById(id); if (d) d.addEventListener("close", () => { d.classList.remove("fs-lt"); if (document.fullscreenElement === d) document.exitFullscreen().catch(() => {}); }); }
+
+  function abrirTexto(l) {
+    const t = document.getElementById("texto");
+    t.replaceChildren(h("div", { class: "lt-box" },
+      h("div", { class: "lt-bar" }, h("span", { class: "mono" }, l.tipo === "review" ? "Crítica, em resumo" : "A matéria, em resumo"),
+        h("span", { class: "lt-acoes" }, botaoTelaCheia(t),
+          h("button", { class: "l-btn", type: "button", onclick: () => t.close(), "aria-label": "Fechar" }, "Fechar ×"))),
+      ...corpoLeitura(l, true),
+      h("p", { class: "lt-aviso mono" }, "Resumo da Faixa Oculta com base no texto original. Para a íntegra, use o link acima.")));
+    t.showModal();
+    t.querySelector(".l-btn").focus({ preventScroll: true });
+  }
+  // A source link: opens our clean reading when we have one, else the original site.
+  function fonteLink(url, txt) {
+    const l = leituraDe(url);
+    if (!l) return linkExt(url, txt);
+    return h("span", { class: "fl" }, h("button", { type: "button", class: "fl-ler", onclick: () => abrirTexto(l) }, txt),
+      safeUrl(url) ? h("a", { href: safeUrl(url), target: "_blank", rel: "noopener", class: "fl-orig", "aria-label": `${txt} no site original` }, "↗") : null);
+  }
+  function linkExt(href, txt) { const u = safeUrl(href); return u ? h("a", { href: u, target: "_blank", rel: "noopener" }, txt) : h("span", { class: "tt" }, txt); }
+
+  function blocoNoticias() {
+    if (!S.loaded.semanas) return [estado("abrindo a semana", "Os temas da semana aparecem aqui assim que o arquivo da revista responder.")];
+    const s = semanaAtual();
+    if (!s) return [estado("nenhuma semana ainda", "A primeira análise semanal de notícias aparece aqui quando for publicada.")];
+    const temas = arr(s.temas);
+    const irPara = (id) => document.getElementById(`tema-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    const head = h("section", { class: "wrap n-head" },
+      h("div", { style: "min-width:0" },
+        h("div", { class: "kicker mono" }, `Revista da semana · ${fmtPeriodo(s.inicio, s.fim)}`),
+        seletorSemana(s),
+        h("h2", null, str(s.titulo || "A semana")),
+        h("div", { class: "panorama" }, h("p",null,str(arr(s.panorama)[0])), arr(s.panorama).length > 1 ? h("details",null,h("summary",null,"Continuar lendo o panorama"),arr(s.panorama).slice(1).map(p=>h("p",null,str(p)))) : null)),
+      h("nav", { "aria-label": "Temas da semana", style: "min-width:0" },
+        h("div", { class: "mono", style: "color:var(--muted);margin-bottom:8px" }, `${temas.length} grandes temas`),
+        h("ol", { class: "n-indice" }, temas.map((t) => h("li", null, h("button", { type: "button", onclick: () => irPara(t.id) },
+          h("b", null, h("span", { class: "edt" }, str(t.editoria)), str(t.titulo)), h("small", null, str(t.linha_fina))))))));
+    const blocos = temas.map((t, i) => h("article", { class: "wrap n-tema", id: `tema-${str(t.id)}` },
+      h("header", { class: "n-tema-head" },
+        h("span", { class: "num", "aria-hidden": "true" }, secaoNum(i + 1)),
+        h("h3", null, h("span", { class: "edt" }, str(t.editoria)), str(t.titulo)),
+        h("p", null, str(t.linha_fina))),
+      h("div", { class: "n-grid" },
+        h("div", { class: "resumo" }, arr(t.resumo).map((p) => h("p", null, str(p)))),
+        t.por_que_importa ? h("aside", { class: "importa" }, h("h4", { style: "margin-top:0" }, "Por que importa"), h("p", null, str(t.por_que_importa))) : null),
+      arr(t.cobertura).length ? [h("h4", null, "Como cada um cobriu"), h("div", { class: "cob" }, arr(t.cobertura).map((c) => h("div", { class: "cob-card" },
+        h("b", null, str(c.fonte)), h("span", { class: "cob-perfil mono" }, str(c.perfil)), h("p", null, str(c.enfoque)),
+        leituraDe(c.url) ? h("button", { class: "ler", type: "button", onclick: () => abrirTexto(leituraDe(c.url)) }, "Ler aqui") : null,
+        safeUrl(c.url) ? h("a", { href: safeUrl(c.url), target: "_blank", rel: "noopener" }, leituraDe(c.url) ? "Original ↗" : "Ler a matéria →") : null)))] : null,
+      h("div", { class: "n-duo" },
+        h("div", null, h("h4", null, "Os vieses"), h("p", null, str(t.vieses))),
+        h("div", null, h("h4", null, "O que ficou de fora"), h("p", null, str(t.o_que_falta)))),
+      h("div", { class: "n-duo" },
+        h("div", null, h("h4", null, "Para acompanhar"), h("ul", null, arr(t.perguntas).map((q) => h("li", null, str(q))))),
+        h("div", null, h("h4", null, "Para se aprofundar"), h("ul", { class: "estante" }, arr(t.aprofundar).map((a) => h("li", null,
+          h("span", { class: "tp" }, str(a.tipo)), linkExt(a.url, str(a.titulo)),
+          h("small", null, [str(a.autor), str(a.ano)].filter(Boolean).join(", "), a.nota ? ` · ${str(a.nota)}` : ""))))))));
+    const fim = h("div", { class: "wrap", style: "padding-block:28px" },
+      h("button", { class: "ler", type: "button", onclick: () => document.getElementById("fora-do-radar")?.scrollIntoView({ behavior: "smooth", block: "start" }) }, "Temas fora do radar desta semana"));
+    const evs = arr(S.agenda && S.agenda.eventos);
+    const fds = arr(s.fim_de_semana).map((x) => ({ x, ev: evs.find((e) => e.id === x.evento) })).filter((o) => o.ev && proximaDoEvento(o.ev));
+    const blocoFds = fds.length ? h("section", { class: "wrap fds", id: "fim-de-semana" },
+      h("div", { class: "kicker mono" }, "Do Radar cultural"),
+      h("h3", null, "Para o fim de semana"),
+      h("div", { class: "fds-lista" }, fds.map(({ x, ev }) => h("div", { class: "fds-item" },
+        x.nota ? h("p", { class: "fds-nota" }, str(x.nota)) : null, cardEvento(ev)))),
+      h("button", { class: "ler", type: "button", onclick: () => trocarAba("agenda") }, "Agenda completa")) : null;
+    return [head, blocoFds, ...blocos, fim, ...blocoTemas()];
+  }
+
+  // Modo Leitor: Preferências do usuário (persistidas em localStorage)
+  let leitorPrefs = {
+    fonte: "serif",
+    tam: 17,
+    tema: (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) ? "escuro" : "creme"
+  };
+  try {
+    const s = localStorage.getItem("fo_leitor_prefs");
+    if (s) leitorPrefs = { ...leitorPrefs, ...JSON.parse(s) };
+  } catch (e) {}
+
+  function salvarLeitorPrefs() {
+    try {
+      localStorage.setItem("fo_leitor_prefs", JSON.stringify(leitorPrefs));
+    } catch (e) {}
+    aplicarLeitorPrefs();
+  }
+
+  function aplicarLeitorPrefs() {
+    const fontesMap = {
+      serif: 'var(--f-body, "Newsreader", Georgia, serif)',
+      sans: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
+      mono: 'var(--f-mono, "IBM Plex Mono", monospace)'
+    };
+    const temasMap = {
+      creme: { bg: "#F3EEE4", fg: "#1C1A17", card: "#EAE3D2", rule: "#D4CBBA", muted: "#666055" },
+      escuro: { bg: "#161513", fg: "#EAE5DB", card: "#22201C", rule: "#3E3830", muted: "#9C9588" },
+      alvo: { bg: "#FFFFFF", fg: "#111111", card: "#F5F5F5", rule: "#E0E0E0", muted: "#666666" }
+    };
+
+    const root = document.documentElement;
+    root.style.setProperty("--lt-font", fontesMap[leitorPrefs.fonte] || fontesMap.serif);
+    root.style.setProperty("--lt-size", `${leitorPrefs.tam}px`);
+    root.style.setProperty("--lt-lh", leitorPrefs.tam >= 20 ? "1.75" : "1.65");
+
+    const t = temasMap[leitorPrefs.tema] || temasMap.creme;
+    root.style.setProperty("--lt-bg", t.bg);
+    root.style.setProperty("--lt-fg", t.fg);
+    root.style.setProperty("--lt-card", t.card);
+    root.style.setProperty("--lt-rule", t.rule);
+    root.style.setProperty("--lt-muted", t.muted);
+    for (const id of ["texto", "leitura", "dlg-convite"]) { const dl = document.getElementById(id); if (dl) dl.dataset.ltTema = leitorPrefs.tema; }
+  }
+
+  function barraControlesLeitor(aoMudar) {
+    return h("div", { class: "lt-controles mono" },
+      h("div", { class: "lt-grupo-ctrl" },
+        h("span", { class: "lt-lbl-ctrl" }, "Fonte:"),
+        h("button", {
+          type: "button",
+          class: `lt-btn-ctrl ${leitorPrefs.fonte === "serif" ? "ativo" : ""}`,
+          onclick: () => { leitorPrefs.fonte = "serif"; salvarLeitorPrefs(); if (aoMudar) aoMudar(); }
+        }, "Serif"),
+        h("button", {
+          type: "button",
+          class: `lt-btn-ctrl ${leitorPrefs.fonte === "sans" ? "ativo" : ""}`,
+          onclick: () => { leitorPrefs.fonte = "sans"; salvarLeitorPrefs(); if (aoMudar) aoMudar(); }
+        }, "Sans"),
+        h("button", {
+          type: "button",
+          class: `lt-btn-ctrl ${leitorPrefs.fonte === "mono" ? "ativo" : ""}`,
+          onclick: () => { leitorPrefs.fonte = "mono"; salvarLeitorPrefs(); if (aoMudar) aoMudar(); }
+        }, "Mono")
+      ),
+      h("div", { class: "lt-grupo-ctrl" },
+        h("span", { class: "lt-lbl-ctrl" }, "Tamanho:"),
+        h("button", {
+          type: "button",
+          class: "lt-btn-ctrl",
+          disabled: leitorPrefs.tam <= 14,
+          title: "Diminuir fonte",
+          onclick: () => {
+            if (leitorPrefs.tam > 14) {
+              leitorPrefs.tam -= 2;
+              salvarLeitorPrefs();
+              if (aoMudar) aoMudar();
+            }
+          }
+        }, "A−"),
+        h("span", { class: "lt-tam-val" }, `${leitorPrefs.tam}px`),
+        h("button", {
+          type: "button",
+          class: "lt-btn-ctrl",
+          disabled: leitorPrefs.tam >= 24,
+          title: "Aumentar fonte",
+          onclick: () => {
+            if (leitorPrefs.tam < 24) {
+              leitorPrefs.tam += 2;
+              salvarLeitorPrefs();
+              if (aoMudar) aoMudar();
+            }
+          }
+        }, "A+")
+      ),
+      h("div", { class: "lt-grupo-ctrl" },
+        h("span", { class: "lt-lbl-ctrl" }, "Tema:"),
+        h("button", {
+          type: "button",
+          class: `lt-btn-ctrl ${leitorPrefs.tema === "creme" ? "ativo" : ""}`,
+          title: "Tema Creme (Papel)",
+          onclick: () => { leitorPrefs.tema = "creme"; salvarLeitorPrefs(); if (aoMudar) aoMudar(); }
+        }, "Papel"),
+        h("button", {
+          type: "button",
+          class: `lt-btn-ctrl ${leitorPrefs.tema === "escuro" ? "ativo" : ""}`,
+          title: "Tema Escuro (Leitura Noturna)",
+          onclick: () => { leitorPrefs.tema = "escuro"; salvarLeitorPrefs(); if (aoMudar) aoMudar(); }
+        }, "Escuro"),
+        h("button", {
+          type: "button",
+          class: `lt-btn-ctrl ${leitorPrefs.tema === "alvo" ? "ativo" : ""}`,
+          title: "Tema Branco Puro",
+          onclick: () => { leitorPrefs.tema = "alvo"; salvarLeitorPrefs(); if (aoMudar) aoMudar(); }
+        }, "Branco")
+      )
+    );
+  }
+
+  function chaveNota(n, d) {
+    const dt = str(d && (d.data || d._id));
+    const tit = str(n && n.titulo);
+    return `${dt}:::${tit}`;
+  }
+  function isNotaSalva(n, d) {
+    const k = chaveNota(n, d);
+    return Boolean(S.noticiasSalvas && S.noticiasSalvas[k]);
+  }
+  function toggleSalvarNoticia(n, d) {
+    const k = chaveNota(n, d);
+    if (!S.noticiasSalvas) S.noticiasSalvas = {};
+    if (S.noticiasSalvas[k]) {
+      delete S.noticiasSalvas[k];
+    } else {
+      S.noticiasSalvas[k] = {
+        chave: k,
+        data_boletim: d ? (d.data || d._id) : "",
+        rotulo_boletim: d ? rotuloBoletim(d) : "",
+        salvo_em: new Date().toISOString(),
+        nota: n,
+        boletim: d ? { _id: d._id, data: d.data, edicao: d.edicao, titulo: d.titulo } : null
+      };
+    }
+    try {
+      sincronizarLocal();
+      localStorage.setItem("faixa_noticias_salvas", JSON.stringify(S.noticiasSalvas));
+    } catch (e) {}
+    render();
+  }
+  function toggleVozNota(n, btn) {
+    if (!('speechSynthesis' in window)) {
+      alert("Seu navegador não possui suporte para síntese de voz (Web Speech API).");
+      return;
+    }
+    if (speechSynthesis.speaking) {
+      speechSynthesis.cancel();
+      if (btn && btn.classList.contains("falando")) {
+        btn.classList.remove("falando");
+        btn.textContent = "Ouvir matéria";
+        return;
+      }
+    }
+    const partes = [];
+    if (n.editoria) partes.push(n.editoria + ".");
+    if (n.titulo) partes.push(n.titulo + ".");
+    if (n.texto) partes.push(n.texto);
+    if (n.analise) partes.push(`Análise: ${n.analise}`);
+    if (n.por_que_importa) partes.push(`Por que importa: ${n.por_que_importa}`);
+    const txt = partes.join(" \n ");
+    const utter = new SpeechSynthesisUtterance(txt);
+    utter.lang = "pt-BR";
+    utter.rate = 1.03;
+    const voices = speechSynthesis.getVoices().filter((v) => v.lang && v.lang.startsWith("pt"));
+    if (voices.length) utter.voice = voices[0];
+    const resetBtns = () => {
+      document.querySelectorAll(".d-btn-ouvir-nota.falando").forEach((b) => {
+        b.classList.remove("falando");
+        b.textContent = "Ouvir matéria";
+      });
+    };
+    resetBtns();
+    utter.onend = () => resetBtns();
+    utter.onerror = () => resetBtns();
+    if (btn) {
+      btn.classList.add("falando");
+      btn.textContent = "⏹ Parar áudio";
+    }
+    speechSynthesis.speak(utter);
+  }
+
+  let audioNarracaoAtiva = false;
+  function toggleVozNavegador(d, btn) {
+    if (!('speechSynthesis' in window)) {
+      alert("Seu navegador não possui suporte para síntese de voz (Web Speech API).");
+      return;
+    }
+    if (speechSynthesis.speaking) {
+      speechSynthesis.cancel();
+      audioNarracaoAtiva = false;
+      if (btn) { btn.classList.remove("falando"); btn.textContent = "🔊 Ouvir com voz do navegador"; }
+      return;
+    }
+    const partes = [];
+    partes.push(`Faixa Oculta apresenta o boletim diário de notícias. ${rotuloBoletim(d)}.`);
+    if (d.titulo) partes.push(d.titulo + ".");
+    if (d.resumo_dia) partes.push(d.resumo_dia);
+    for (const n of arr(d.notas)) {
+      if (n.editoria) partes.push(n.editoria + ".");
+      if (n.titulo) partes.push(n.titulo + ".");
+      if (n.texto) partes.push(n.texto);
+      if (n.por_que_importa) partes.push(`Por que importa: ${n.por_que_importa}`);
+    }
+    const txtCompleto = partes.join(" \n ");
+    const utter = new SpeechSynthesisUtterance(txtCompleto);
+    utter.lang = "pt-BR";
+    utter.rate = 1.03;
+    const voices = speechSynthesis.getVoices().filter((v) => v.lang && v.lang.startsWith("pt"));
+    if (voices.length) utter.voice = voices[0];
+    utter.onend = () => { audioNarracaoAtiva = false; if (btn) { btn.classList.remove("falando"); btn.textContent = "🔊 Ouvir com voz do navegador"; } };
+    utter.onerror = () => { audioNarracaoAtiva = false; if (btn) { btn.classList.remove("falando"); btn.textContent = "🔊 Ouvir com voz do navegador"; } };
+    audioNarracaoAtiva = true;
+    if (btn) { btn.classList.add("falando"); btn.textContent = "⏹ Parar narração de voz"; }
+    speechSynthesis.speak(utter);
+  }
+
+
+  function diaAtual() { return S.dias.find((d) => d._id === S.selDia) || S.dias[0]; }
+  function rotuloDia(iso) {
+    const m = str(iso).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return str(iso);
+    return `${DSEM[new Date(+m[1], +m[2] - 1, +m[3]).getDay()]} ${+m[3]} ${MESES[+m[2] - 1]}`;
+  }
+  function turnoDia(d) { return d && d.edicao === "noite" ? "noite" : d && d.edicao === "manha" ? "manhã" : ""; }
+  function chaveDia(d) { return str(d.data || d._id) + (d.edicao === "noite" ? "~2" : "~1"); }
+  function rotuloBoletim(d) { const t = turnoDia(d); return rotuloDia(d.data || d._id) + (t ? ` · ${t}` : ""); }
+  // Leitor da nota: usa só o que a Faixa Oculta escreveu (resumo, como noticiaram, análise), com os controles de fonte/tamanho/tema.
+  function abrirNota(n, d) {
+    aplicarLeitorPrefs();
+    const t = document.getElementById("texto");
+    const redesenhar = () => abrirNota(n, d);
+    t.replaceChildren(h("div", { class: "lt-box" },
+      h("div", { class: "lt-bar" }, h("span", { class: "mono" }, `${str(n.editoria)} · ${d ? rotuloBoletim(d) : "Boletim"}`),
+        h("span", { class: "lt-acoes" }, botaoTelaCheia(t),
+          h("button", { class: "l-btn", type: "button", onclick: () => { if ("speechSynthesis" in window) speechSynthesis.cancel(); t.close(); }, "aria-label": "Fechar" }, "Fechar ×"))),
+      barraControlesLeitor(redesenhar),
+      h("h2", { class: "lt-tit" }, str(n.titulo)),
+      ...str(n.texto).split("\n\n").filter(Boolean).map((p) => h("p", null, p)),
+      n.como_noticiaram ? [h("h4", { class: "mono" }, "Como os veículos noticiaram"), h("p", null, str(n.como_noticiaram))] : null,
+      n.analise ? [h("h4", { class: "mono" }, "Análise"), h("p", null, str(n.analise))] : null,
+      n.por_que_importa ? h("p", { class: "ponte" }, h("b", null, "Por que importa: "), str(n.por_que_importa)) : null,
+      arr(n.fontes).length ? h("ul", { class: "d-fontes" }, arr(n.fontes).map((f) => h("li", null, fonteLink(f.url, str(f.fonte)), f.perfil ? h("span", { class: "mono" }, ` · ${str(f.perfil)}`) : null))) : null,
+      h("div", { class: "d-nota-acts" },
+        h("button", { class: `d-btn-salvar mono ${isNotaSalva(n, d) ? "salva" : ""}`, type: "button", onclick: () => { toggleSalvarNoticia(n, d); redesenhar(); } }, isNotaSalva(n, d) ? "✓ Salva" : "Salvar"),
+        h("button", { class: "d-btn-ouvir-nota mono", type: "button", onclick: (e) => toggleVozNota(n, e.currentTarget) }, "Ouvir matéria")),
+      h("p", { class: "lt-aviso mono" }, "Resumo da Faixa Oculta com base nas reportagens citadas. Para a íntegra, use os links das fontes.")));
+    if (!t.open) t.showModal();
+    t.querySelector(".l-btn").focus({ preventScroll: true });
+  }
+  // Cartão de nota do boletim (nacional e imprensa internacional): texto, cobertura, análise, ações e fontes.
+  function cardNota(n, bol, rot, d) {
+    return h("article", { class: "d-nota" },
+      h("span", { class: "edt" }, str(n.editoria) || "Mundo"), rot ? h("span", { class: "mono", style: "float:right;font-size:var(--fs-xs);color:var(--muted)" }, rot) : null,
+      h("h3", null, str(n.titulo)),
+      h("p", null, str(n.texto)),
+      n.como_noticiaram ? h("details", { class: "d-cob" }, h("summary", null, "Como os veículos noticiaram"), h("p", null, str(n.como_noticiaram))) : null,
+      n.analise ? h("details", { class: "d-ana" }, h("summary", null, "Análise"), h("p", null, str(n.analise))) : null,
+      n.por_que_importa ? h("p", { class: "ponte" }, h("b", null, "Por que importa: "), str(n.por_que_importa)) : null,
+      h("div", { class: "d-nota-acts" },
+        h("button", { class: "ler", type: "button", onclick: () => abrirNota(n, bol) }, "Abrir no leitor"),
+        h("button", { class: `d-btn-salvar mono ${isNotaSalva(n, bol) ? "salva" : ""}`, type: "button", onclick: () => toggleSalvarNoticia(n, bol) }, isNotaSalva(n, bol) ? "✓ Salva" : "Salvar"),
+        h("button", { class: "d-btn-ouvir-nota mono", type: "button", onclick: (e) => toggleVozNota(n, e.currentTarget) }, "Ouvir matéria")),
+      h("div", { class: "d-rate" }, h("span", null, "Quer mais deste assunto?"), avaliacao(`nota:${str(bol._id || d._id)}:${str(n.id) || str(n.titulo)}`)),
+      arr(n.fontes).length ? h("ul", { class: "d-fontes" }, arr(n.fontes).map((f) => h("li", null,
+        fonteLink(f.url, str(f.fonte)), f.pais ? h("span", { class: "mono" }, ` · ${str(f.pais)}`) : null, f.perfil ? h("span", { class: "mono" }, ` · ${str(f.perfil)}`) : null,
+        f.enfoque ? h("small", null, str(f.enfoque)) : null))) : null);
+  }
+
+  // Imprensa internacional: manchetes dos grandes jornais estrangeiros e os temas do dia como eles os cobriram.
+  function blocoImprensaMundo(m, d, deOutraEdicao) {
+    if (!m || (!arr(m.capas).length && !arr(m.temas).length)) return null;
+    const capas = arr(m.capas).filter((c) => c && c.jornal && c.manchete);
+    const temas = arr(m.temas).map((t) => Object.assign({ editoria: "Mundo" }, t, { id: "mundo-" + str(t.id || t.titulo) }));
+    const gradeCapas = capas.length ? [h("h4", { class: "im-sub mono" }, `Manchetes dos jornais estrangeiros (${capas.length})`),
+      h("ol", { class: "pp-grade im-grade" }, capas.map((c) => {
+        const url = safeUrl(c.url) || safeUrl(c.site), img = safeUrl(c.imagem);
+        return h("li", null,
+          h(url ? "a" : "div", { href: url, target: url ? "_blank" : null, rel: url ? "noopener" : null, class: "pp-capa" },
+            img ? h("img", { src: img, alt: `Capa de ${str(c.jornal)}`, loading: "lazy", referrerpolicy: "no-referrer", onerror: (e) => e.target.remove() }) : null,
+            h("span", { class: "pp-jornal mono" }, [str(c.jornal), str(c.pais)].filter(Boolean).join(" · ")),
+            h("b", null, str(c.manchete)),
+            c.original && c.original !== c.manchete ? h("small", { class: "im-orig", lang: str(c.idioma) || null }, str(c.original)) : null));
+      }))] : null;
+    // Os temas (notas completas, no mesmo formato das nacionais) vêm primeiro; a grade de manchetes fica depois, como apoio.
+    return h("section", { class: "wrap secao pp im", id: "imprensa-mundo" },
+      h("div", { class: "sec-head" }, h("span", { class: "num", "aria-hidden": "true" }, temas.length || capas.length),
+        h("h3", null, "imprensa internacional"),
+        h("p", null, m.titulo ? [h("b", null, str(m.titulo) + ". "), str(m.resumo)] : (str(m.resumo) || "O que os principais jornais do mundo destacaram e como cada um contou."))),
+      h("p", { class: "mono im-aviso" }, `Varredura dos grandes jornais estrangeiros${deOutraEdicao ? ` (${d.edicao === "noite" ? "edição da noite" : "edição da manhã"})` : ""}. Textos e manchetes traduzidos para o português; o título original aparece em itálico.`),
+      temas.length ? [h("h4", { class: "im-sub mono" }, `Os temas do dia na imprensa estrangeira (${temas.length})`),
+        h("div", { class: "d-notas" }, temas.map((t) => cardNota(t, d, "", d)))] : null,
+      gradeCapas);
+  }
+
+  function blocoHoje() {
+    if (!S.loaded.dias) return [estado("abrindo o boletim", "As notícias do dia aparecem aqui assim que o arquivo da revista responder.")];
+    const d = diaAtual();
+    if (!d) return [estado("nenhum boletim ainda", "O boletim aparece aqui de manhã e no fim da tarde.")];
+    const notas = arr(d.notas);
+    const totalSalvas = Object.keys(S.noticiasSalvas || {}).length;
+    const gruposMes = {};
+    for (const x of S.dias) { const m = str(x.data || x._id).slice(0, 7); (gruposMes[m] = gruposMes[m] || []).push(x); }
+    const chavesMes = Object.keys(gruposMes).sort().reverse();
+    const opt = (x) => h("option", { value: x._id, selected: x._id === d._id }, rotuloBoletim(x));
+    const optKids = chavesMes.length <= 1 ? S.dias.map(opt)
+      : chavesMes.map((m) => h("optgroup", { label: `Edições de ${m.slice(5, 7)}/${m.slice(0, 4)}` }, gruposMes[m].map(opt)));
+    const seletorEdicoes = h("div", { class: "d-edsel-box" },
+      S.dias.length > 1 ? h("label", { class: "d-edsel-label mono" }, h("span", { class: "d-edsel-txt" }, "Edições:"),
+        h("select", { class: "d-edsel-select mono", "aria-label": "Selecionar edição do boletim",
+          onchange: (e) => { S.selDia = e.target.value; S.filtroSalvas = false; render(); window.scrollTo(0, 0); } }, optKids)) : null,
+      h("button", { class: `d-btn-filtro-salvas mono ${S.filtroSalvas ? "ativo" : ""}`, type: "button", title: "Ver matérias que você salvou",
+        onclick: () => { S.filtroSalvas = !S.filtroSalvas; render(); } }, `Salvas (${totalSalvas})`));
+    const indice = h("nav",{class:"sumario","aria-label":"Nesta edição do boletim"},
+      h("h3",null,"Nesta edição"),
+      notas.map((nota,i)=>h("button",{onclick:()=>abrirNota(nota,d)},
+        h("span",null,String(i+1).padStart(2,"0")),h("b",null,nota.titulo))));
+    const head = h("section", { class: "wrap d-head" },
+      h("div", { style: "min-width:0" },
+        h("div", { class: "kicker mono" }, `${d.edicao === "noite" ? "Boletim da noite" : "Boletim diário"} · ${rotuloDia(d.data || d._id)}`),
+        h("h2", null, str(d.titulo)),
+        seletorEdicoes,
+        d.resumo_dia ? h("p", { class: "lede" }, str(d.resumo_dia)) : null,
+        h("button",{class:"ler ler-edicao",onclick:()=>abrirNota(notas[0],d),hidden:!notas.length},"Ler primeira matéria ↗")),
+      indice);
+    const acompanhar = 
+      arr(d.agenda).length ? h("aside", { class: "d-agenda" }, h("h4", null, "Para acompanhar"),
+        h("ul", null, arr(d.agenda).map((a) => h("li", null, h("span", { class: "mono" }, str(a.quando)), h("span", null, str(a.o_que)))))) : null;
+    let itens;
+    if (S.filtroSalvas) {
+      itens = Object.values(S.noticiasSalvas || {}).filter((s) => s && s.nota).sort((a, b) => String(b.salvo_em || "").localeCompare(String(a.salvo_em || "")))
+        .map((s) => ({ n: s.nota, bol: (s.boletim && s.boletim._id && S.dias.find((x) => x._id === s.boletim._id)) || s.boletim || d, rot: s.rotulo_boletim || "" }));
+      if (!itens.length) return [head, h("section", { class: "wrap", style: "padding:40px 0 64px" }, estado("nenhuma matéria salva", "Toque em “Salvar” numa notícia do boletim para guardá-la aqui. As salvas ficam só neste navegador."))];
+    } else {
+      itens = notas.map((n) => ({ n, bol: d, rot: "" }));
+    }
+    // Seleção Nacional / Internacional: o lado internacional é o rastreio dos grandes jornais estrangeiros (imprensa_mundo),
+    // da própria edição ou, na falta, de outra edição do mesmo dia.
+    const dm = (d.imprensa_mundo && (arr(d.imprensa_mundo.capas).length || arr(d.imprensa_mundo.temas).length)) ? d
+      : S.dias.filter((x) => str(x.data || x._id).slice(0, 10) === str(d.data || d._id).slice(0, 10) && x.imprensa_mundo && (arr(x.imprensa_mundo.capas).length || arr(x.imprensa_mundo.temas).length))
+        .sort((a, b) => (b.edicao === "noite") - (a.edicao === "noite"))[0] || null;
+    const mm = dm ? dm.imprensa_mundo : null;
+    const nInt = mm ? (arr(mm.temas).length || arr(mm.capas).length) : 0;
+    if (S.visao === "internacional" && !mm) S.visao = "nacional";
+    const verInt = S.visao === "internacional" && !S.filtroSalvas;
+    const seletorVisao = !S.filtroSalvas && mm ? h("div", { class: "d-escopo d-visao", role: "group", "aria-label": "Seleção de notícias" },
+      [["nacional", `Nacional (${notas.length} notas)`], ["internacional", `Internacional (${arr(mm.temas).length} temas · ${arr(mm.capas).length} jornais)`]].map(([k, t]) =>
+        h("button", { class: "chip", type: "button", "aria-pressed": String(S.visao === k), onclick: () => { S.visao = k; render(); } }, t))) : null;
+    const grade = h("section", { class: "wrap", style: "padding-bottom:24px" },
+      seletorVisao,
+      S.filtroSalvas ? h("div", { class: "d-salvas-topo" }, h("h3", null, `Suas matérias salvas (${itens.length})`),
+        h("button", { class: "d-btn-filtro-salvas mono", type: "button", onclick: () => { S.filtroSalvas = false; render(); } }, "Voltar ao boletim ✕")) : null,
+      verInt ? null : h("div", { class: "d-notas" }, itens.map(({ n, bol, rot }) => cardNota(n, bol, rot, d))));
+    const fim = h("div", { class: "wrap", style: "padding-block:8px 32px" },
+      h("button", { class: "ler", type: "button", onclick: () => trocarAba("noticias") }, "A revista da semana: grandes temas, cobertura e vieses"));
+    if (verInt) return [head, grade, blocoImprensaMundo(mm, dm, dm !== d), fim];
+    return [head, grade, acompanhar ? h("section",{class:"wrap"},acompanhar) : null, blocoCapas(d.capas), blocoJornais(d.jornais), fim];
+  }
+
+  // Front pages of the day (vercapas.com.br): headline transcribed by the morning routine, cover hotlinked, link to the full page.
+  function blocoCapas(cs) {
+    cs = arr(cs).filter((c) => c && c.jornal && c.manchete);
+    if (!cs.length) return null;
+    return h("section", { class: "wrap secao pp", id: "capas" },
+      h("div", { class: "sec-head" }, h("span", { class: "num", "aria-hidden": "true" }, cs.length),
+        h("h3", null, "primeiras páginas"),
+        h("p", null, "As manchetes dos jornais impressos do dia. Toque na capa para vê-la inteira no VerCapas.")),
+      h("ol", { class: "pp-grade" }, cs.map((c) => {
+        const pag = safeUrl(c.pagina), img = safeUrl(c.imagem), site = safeUrl(c.site);
+        return h("li", null,
+          h(pag ? "a" : "div", { href: pag, target: pag ? "_blank" : null, rel: pag ? "noopener" : null, class: "pp-capa" },
+            img ? h("img", { src: img, alt: `Capa de ${str(c.jornal)}`, loading: "lazy", referrerpolicy: "no-referrer", onerror: (e) => e.target.remove() }) : null,
+            h("span", { class: "pp-jornal mono" }, str(c.jornal)),
+            h("b", null, str(c.manchete))),
+          site ? h("a", { href: site, target: "_blank", rel: "noopener", class: "pp-site" }, "site do jornal ↗") : null);
+      })));
+  }
+
+  // The day's printed papers (PDFs from the Telegram groups, kept in a private folder on the Mac): front pages, how each paper played the big stories, what is worth reading in full.
+  function blocoJornais(j) {
+    if (!j || (!arr(j.manchetes).length && !arr(j.destaques).length)) return null;
+    return h("section", { class: "wrap secao jr", id: "jornais" },
+      h("div", { class: "sec-head" }, h("span", { class: "num", "aria-hidden": "true" }, arr(j.manchetes).length || ""),
+        h("h3", null, "nos jornais do dia"),
+        h("p", null, [j.data_edicao ? `Edições impressas de ${rotuloDia(j.data_edicao)}.` : "", str(j.resumo)].filter(Boolean).join(" "))),
+      arr(j.manchetes).length ? h("ol", { class: "jr-capas" }, arr(j.manchetes).map((m) => h("li", null,
+        h("span", { class: "jr-jornal mono" }, str(m.jornal), m.pais ? h("i", null, str(m.pais)) : null),
+        h("b", null, str(m.manchete)), m.nota ? h("small", null, str(m.nota)) : null))) : null,
+      arr(j.destaques).length ? h("div", { class: "d-notas", style: "margin-top:26px" }, arr(j.destaques).map((n) => h("article", { class: "d-nota" },
+        h("span", { class: "edt" }, str(n.editoria)),
+        h("h3", null, str(n.titulo)),
+        h("p", null, str(n.texto)),
+        n.por_que_importa ? h("p", { class: "ponte" }, h("b", null, "Por que importa: "), str(n.por_que_importa)) : null,
+        arr(n.jornais).length ? h("ul", { class: "d-fontes" }, arr(n.jornais).map((f) => h("li", null,
+          h("b", null, str(f.jornal)), f.pagina ? h("span", { class: "mono" }, ` · p. ${str(f.pagina)}`) : null,
+          f.enfoque ? h("small", null, str(f.enfoque)) : null))) : null))) : null,
+      j.contraste ? h("div", { class: "jr-contraste" }, h("h4", null, "Onde os jornais divergem"), h("p", null, str(j.contraste))) : null,
+      arr(j.leitura).length ? h("div", { class: "jr-leitura" }, h("h4", null, "Vale ler inteiro no PDF"),
+        h("ul", { class: "estante" }, arr(j.leitura).map((l) => h("li", null, h("span", { class: "tp" }, str(l.jornal)),
+          h("span", null, str(l.titulo)), h("small", null, [l.pagina ? `p. ${str(l.pagina)}` : "", str(l.nota)].filter(Boolean).join(" · ")))))) : null,
+      h("p", { class: "mono jr-nota" }, "Os PDFs completos ficam na pasta privada Faixa Oculta - Jornais, no seu Mac (abra o index.html)."));
+  }
+
+  function blocoTemas() {
+    if (!S.loaded.semanas) return [estado("abrindo os temas", "Os temas aparecem aqui assim que o arquivo da revista responder.")];
+    if (!S.semanas.length) return [estado("nenhum tema ainda", "Os temas fora do radar chegam junto com a primeira análise semanal.")];
+    const s = semanaAtual();
+    const head = h("section", { class: "wrap secao", id: "fora-do-radar", style: "padding-bottom:8px;scroll-margin-top:120px" }, h("div", { class: "sec-head" },
+      h("span", { class: "num", "aria-hidden": "true" }, h("span", { class: "dot" })),
+      h("h3", null, "fora do radar"),
+      h("p", null, "Assuntos que a imprensa cobriu pouco nesta semana e que conversam com o seu trabalho e os seus interesses.")));
+    const radar = arr(s.fora_do_radar);
+    const grade = h("section", { class: "wrap", style: "padding-bottom:40px" }, radar.length ? h("div", { class: "radar-grid" }, radar.map((r) => h("article", { class: "radar-card" },
+      h("span", { class: "edt" }, str(r.editoria)), h("h3", null, str(r.titulo)), h("p", null, str(r.texto)),
+      h("div", { class: "links" }, arr(r.ler).map((l) => safeUrl(l.url) ? fonteLink(l.url, `${str(l.fonte)}: ${str(l.titulo)}`) : null)))))
+      : h("p", { class: "vazio" }, "Nenhum tema fora do radar nesta semana."));
+    const todos = arr(s.temas).flatMap((t) => arr(t.aprofundar).map((a) => ({ ...a, _tema: t.titulo })));
+    const estante = todos.length ? h("section", { class: "wrap secao" },
+      h("div", { class: "sec-head" }, h("span", { class: "num", "aria-hidden": "true" }, todos.length), h("h3", null, "estante da semana"), h("p", null, "Livros, relatórios, reportagens e podcasts para ir além das notícias, reunidos num só lugar.")),
+      h("ul", { class: "estante" }, todos.map((a) => h("li", null, h("span", { class: "tp" }, str(a.tipo)), linkExt(a.url, str(a.titulo)),
+        h("small", null, [str(a.autor), str(a.ano)].filter(Boolean).join(", "), ` · tema: ${str(a._tema)}`, a.nota ? ` · ${str(a.nota)}` : ""))))) : null;
+    return [head, grade, estante];
+  }
+
+  function blocoCultura(tipos, titulo, sub, rot) {
+    if (!S.loaded.cultura) return [estado(`abrindo ${titulo}`, "As indicações aparecem aqui assim que o arquivo da revista responder.")];
+    const lista = S.cultura.filter((c) => tipos.includes(c.tipo));
+    if (!lista.length) return [estado(`nenhum item em ${titulo}`, "As indicações chegam junto com a próxima edição.")];
+    const porEd = new Map();
+    for (const c of lista) { const k = str(c.edicao); if (!porEd.has(k)) porEd.set(k, []); porEd.get(k).push(c); }
+    const eds = [...porEd.keys()].sort().reverse();
+    return eds.map((k, n) => {
+      const ed = S.edicoes.find((e) => e._id === k);
+      const itens = porEd.get(k).sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0));
+      return h("section", { class: "wrap secao" },
+        h("div", { class: "sec-head" }, h("span", { class: "num", "aria-hidden": "true" }, itens.length), h("h3", null, n === 0 ? titulo : `edição anterior`),
+          h("p", null, ed ? `${n === 0 ? sub + " " : ""}Edição nº ${str(ed.numero)} · ${str(ed.mes)}.` : sub)),
+        h("div", { class: "cult" }, itens.map((c) => {
+          const q = encodeURIComponent(`${str(c.titulo_original || c.titulo)} ${str(c.autor)}`.trim());
+          const livro = c.tipo === "livro";
+          return h("article", { class: "cult-card" },
+            h("div", { class: "poster cover" }, capa({ capa: c.capa, artista: c.autor, album: c.titulo }), selo(S.marcas[c._id])),
+            h("div", { style: "min-width:0" },
+              h("span", { class: "edt" }, livro ? "livro" : c.tipo === "serie" ? "série" : "filme"),
+              h("p", { class: "tit" }, str(c.titulo)),
+              h("div", { class: "meta mono" }, [c.titulo_original && c.titulo_original !== c.titulo ? c.titulo_original : "", c.autor, c.ano, c.pais].map(str).filter(Boolean).map((m) => h("span", null, m))),
+              h("div", { class: "tempo" }, h("b", null, str(c.tempo)), h("span", { class: "mono", style: "color:var(--muted)" }, str(c.onde))),
+              c.olho ? h("p", { class: "olho" }, str(c.olho)) : null,
+              h("div", { class: "txt" }, arr(c.texto).map((p) => h("p", null, str(p)))),
+              c.porque_voce ? h("p", { class: "ponte" }, h("b", null, "Por que você: "), str(c.porque_voce)) : null,
+              c.recepcao ? h("p", { class: "rec" }, str(c.recepcao)) : null,
+              h("div", { class: "acts" }, marcas(c._id, rot)),
+              h("div", { class: "links", style: "margin-top:8px" },
+                livro ? h("a", { href: `https://www.amazon.com.br/s?k=${q}`, target: "_blank", rel: "noopener" }, "Amazon")
+                  : h("a", { href: `https://www.justwatch.com/br/busca?q=${q}`, target: "_blank", rel: "noopener" }, "Onde assistir"),
+                livro ? h("a", { href: `https://www.goodreads.com/search?q=${q}`, target: "_blank", rel: "noopener" }, "Goodreads")
+                  : h("a", { href: `https://letterboxd.com/search/${q}/`, target: "_blank", rel: "noopener" }, "Letterboxd"),
+                safeUrl(c.fonte) ? h("a", { href: safeUrl(c.fonte), target: "_blank", rel: "noopener" }, "Fonte") : null)));
+        })));
+    });
+  }
+
+  let destaque = 0;
+  function capaDaRevista() {
+    const pagina = h("div", {class:"wrap portada"});
+    if (!S.carregou) return estado("Abrindo a revista", "Carregando as edições…");
+    const colecoes = [
+      ["Música", S.itens, S.edicoes, "musica"],
+      ["Cinema", S.cine_itens, S.cine_edicoes, "filmes"],
+      ["Livros", S.livro_itens, S.livro_edicoes, "livros"]
+    ];
+    const selecao = colecoes.flatMap(([nome, itens, edicoes, aba]) => {
+      const atual = [...edicoes].sort((a, b) => b._id.localeCompare(a._id))[0];
+      if (!atual) return [];
+      const obras = itens.filter(i => i.edicao === atual._id && safeUrl(i.capa) && acharEntrada(i._id));
+      const obra = obras.find(i => i.destaque) || obras[0];
+      return obra ? [{nome, obra, obras, atual, aba}] : [];
+    });
+    const painel = h("section", {class:"vitrine", "aria-label":"Destaques do mês"});
+    function exibir(indice) {
+      destaque = (indice + selecao.length) % selecao.length;
+      const {nome, obra, atual, aba} = selecao[destaque];
+      const titulo = obra.artista || obra.titulo;
+      const abrir = () => abrirLeitura(obra._id);
+      painel.dataset.tipo = aba;
+      const texto = h("div", {class:"chamada", "aria-live":"polite"},
+        h("span", {class:"rotulo"}, nome + "  /  " + atual.mes),
+        h("h2",null, titulo),
+        h("div",{class:"credito-capa"}, [obra.album || obra.autor, obra.genero].filter(Boolean).join("  ·  ")),
+        h("p",null, obra.olho || obra.texto),
+        h("div", {class:"acoes-capa"},
+          h("button", {class:"primario", onclick:abrir}, "Ler resenha  ↗"),
+          aba === "musica" ? botaoOuvir(obra) : botaoTrailer(obra)));
+      const arte = h("button", {class:"arte", onclick:abrir, "aria-label":"Abrir " + (obra.album || titulo)},
+        h("img",{src:safeUrl(obra.capa), alt:obra.album || titulo}));
+      const trocar = (passo, rotulo, seta) => h("button", {"aria-label":rotulo, onclick:() => {
+        exibir(destaque + passo);
+        painel.querySelector('[aria-label="' + rotulo + '"]').focus({preventScroll:true});
+      }}, seta);
+      painel.replaceChildren(texto, arte, h("div",{class:"controle"},
+        trocar(-1,"Destaque anterior","←"), h("span",null, (destaque + 1) + " / " + selecao.length),
+        trocar(1,"Próximo destaque","→")));
+    }
+    if (selecao.length) { exibir(destaque); pagina.append(painel); }
+    const boletim = S.dias[0], semana = S.semanas[0];
+    function manchete(aba, nome, data, titulo) {
+      return h("button", {class:"manchete", onclick:() => {
+        if (aba === "hoje") { S.selDia = boletim._id; S.filtroSalvas = false; S.visao = "nacional"; }
+        else S.selSem = semana._id;
+        trocarAba(aba);
+      }}, h("span",{class:"rotulo"},nome + "  /  " + data), h("strong",null,titulo));
+    }
+    pagina.append(h("div", {class:"manchetes"},
+      boletim && manchete("hoje","Boletim diário",rotuloBoletim(boletim),boletim.titulo),
+      semana && manchete("noticias","Revista da semana",fmtPeriodo(semana.inicio,semana.fim),semana.titulo)));
+    const eventos = arr(S.agenda?.eventos).filter(e => e.inicio && e.inicio >= hojeISO0())
+      .sort((a,b) => a.inicio.localeCompare(b.inicio)).slice(0,3);
+    if (eventos.length) pagina.append(h("section",{class:"programacao"},
+      h("div",null,h("h2",null,"Na agenda"),h("button",{onclick:()=>trocarAba("agenda")},"Agenda completa →")),
+      eventos.map(e => h("button",{class:"programa",onclick:()=>{
+        S.agQ = e.titulo;
+        trocarAba("agenda");
+        document.getElementById("ev-" + e.id)?.scrollIntoView({block:"center"});
+      }},h("time",{datetime:e.inicio},fmtDataCurta(e.inicio)),
+         h("span",null,h("b",null,e.titulo),h("small",null,[e.local,e.bairro].filter(Boolean).join(" · ")))))));
+    for (const {nome, obras, aba, obra} of selecao) {
+      pagina.append(h("section",{class:"prateleira"},
+        h("div",null,h("h2",null,nome),h("button",{onclick:()=>trocarAba(aba)},"Ver edição →")),
+        h("div",{class:"capas-mes"}, [obra,...obras.filter(i=>i!==obra)].slice(0,5).map(i=>
+          h("button",{onclick:()=>abrirLeitura(i._id)},h("img",{loading:"lazy",src:safeUrl(i.capa),alt:""}),
+            h("b",null,i.album || i.titulo), h("small",null,i.artista || i.autor))))));
+    }
+    return pagina;
+  }
+
+  document.getElementById("menu").addEventListener("click", e => {
+    const aberto = document.querySelector(".nav").classList.toggle("expandida");
+    e.currentTarget.setAttribute("aria-expanded", String(aberto));
+  });
+  function renderAbas() {
+    const w = document.getElementById("abas");
+    w.replaceChildren(...ABAS.map(([k, l]) => h("button", { class: "aba", "data-aba": k, type: "button", role: "tab", "aria-selected": String(S.aba === k), onclick: () => trocarAba(k) }, l)));
+    const ativa = w.querySelector('[aria-selected="true"]');
+    if (ativa && w.scrollWidth > w.clientWidth) {
+      w.scrollLeft = ativa.offsetLeft - (w.clientWidth - ativa.offsetWidth) / 2;
+    }
+  }
+  // Keep the URL hash in step, so a reload doesn't jump back to a stale #tab.
+  const rotas = { noticias: "semana", filmes: "cinema", hoje: "boletim" };
+  function rotaAtual() {
+    const rota = location.hash.slice(1) || "inicio";
+    if (rota === "temas") return "noticias";
+    return Object.keys(rotas).find(k => rotas[k] === rota) || rota;
+  }
+  function hashAba(k) {
+    try { const destino = rotas[k] || k;
+      if (rotaAtual() !== k) history.pushState(null, "", "#" + destino); } catch (e) {}
+  }
+  function trocarAba(k) {
+    document.querySelector(".nav").classList.remove("expandida");
+    document.getElementById("menu").setAttribute("aria-expanded", "false");
+    S.aba = k; S.obraAberta = null; S.esAberto = null;
+    try { localStorage.setItem("fo-aba", k); } catch (e) {}
+    hashAba(k);
+    // From a link inside the page, land on the new tab's button rather than a random spot in the new content.
+    const deMain = document.getElementById("main").contains(document.activeElement);
+    if (deMain) document.activeElement.blur();
+    render();
+    if (deMain) document.querySelector('.aba[aria-selected="true"]')?.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+
+  }
+
+  // ---------- Cinema and books magazines ----------
+  const capaObra = (a) => capa({ capa: a.capa, artista: a.autor, album: a.titulo, _tipo: a.tipo || "obra" });
+
+  // Section banner: contact sheet of the edition's covers (cover story in colour) + name, edition, contents.
+  function banner(o) {
+    const vistas = new Set();
+    const comImg = [], semImg = [];
+    for (const c of o.capas) {
+      const k = str(c.a.capa) || str(c.a.album);
+      if (!k || vistas.has(k)) continue;
+      vistas.add(k);
+      (safeUrl(c.a.capa) ? comImg : semImg).push(c);
+    }
+    const tira = comImg.slice(0, 16);
+    for (const c of semImg) { if (tira.length >= 4) break; tira.push(c); }
+    const reduz = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const ir = (id) => document.getElementById(id)?.scrollIntoView({ behavior: reduz ? "auto" : "smooth", block: "start" });
+    return h("section", { class: "banner", "aria-label": `${o.nome}, edição nº ${o.numero}` },
+      tira.length >= 2 ? h("div", { class: "b-tira", "aria-hidden": "true" }, tira.map((c) => {
+        const el = capa(c.a);
+        if (el.tagName === "IMG") { el.alt = ""; el.loading = "eager"; }
+        return h("figure", { class: "b-c" + (o.quadrado ? " sq" : "") + (c.capa ? " cap" : "") }, el);
+      })) : null,
+      h("div", { class: "wrap b-in" },
+        h("div", { style: "min-width:0" },
+          h("p", { class: "b-kick mono", style: "margin:0" }, h("span", null, "Faixa Oculta apresenta"), h("b", null, `Edição nº ${o.numero}${o.mes ? " · " + o.mes : ""}`)),
+          h("h2", { class: "b-nome" }, o.nome, h("span", { class: "dot", "aria-hidden": "true" })),
+          o.stats ? h("p", { class: "b-stats mono" }, o.stats) : null,
+          o.ouvirTudo || (o.playlist && safeUrl(o.playlist.url)) ? h("div", { class: "b-pl b-ouvir" }, o.ouvirTudo || null,
+            o.playlist && safeUrl(o.playlist.url) ? h("a", { href: safeUrl(o.playlist.url), target: "_blank", rel: "noopener", class: "mono" }, "Playlist no Spotify ↗") : null) : null),
+        o.toc.length ? h("nav", { class: "b-toc", "aria-label": "Nesta edição" }, h("h3", { class: "mono" }, "Nesta edição"),
+          h("ol", null, o.toc.map((t) => h("li", { class: t.guia ? "g" : null }, h("button", { type: "button", onclick: () => ir(t.id) }, h("span", { "aria-hidden": "true" }, t.n), h("span", null, t.titulo)))))) : null));
+  }
+  const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+  const tipoObra = (a) => ({ filme: "filme", serie: "série", documentario: "documentário", ficcao: "ficção", contos: "contos", nao_ficcao: "não ficção", quadrinhos: "quadrinhos" }[str(a.tipo)] || str(a.genero));
+  // Books are searched by the Brazilian title (the stores are Brazilian); films by the original one.
+  // `downloads` lists free, authorized copies only (public domain, open access, official free release), verified by the routine.
+  function linksObra(a, cfg) {
+    const livro = cfg.nome === "livros";
+    const q = encodeURIComponent(`${str(livro ? a.titulo : a.titulo_original || a.titulo)} ${str(a.autor)}`.trim());
+    const dls = arr(a.downloads).filter((d) => d && safeUrl(d.url));
+    return h("div", { class: "links" },
+      dls.map((d) => h("a", { class: "baixar", href: safeUrl(d.url), target: "_blank", rel: "noopener", title: str(d.nota) || null }, `Baixar grátis · ${str(d.fonte) || "link"}`)),
+      cfg.busca(q).map(([t, u]) => h("a", { href: u, target: "_blank", rel: "noopener" }, t)),
+      safeUrl(a.fonte) ? h("a", { href: safeUrl(a.fonte), target: "_blank", rel: "noopener" }, "Fonte") : null);
+  }
+  function edicaoRevista(cfg) {
+    const eds = [...S[cfg.ed]].sort((a, b) => str(b.data || b._id).localeCompare(str(a.data || a._id)));
+    return { eds, ed: eds.find((e) => e._id === S.selRev[cfg.nome]) || eds[0] };
+  }
+  function cardObra(a, key, cfg) {
+    const abrir = () => abrirLeitura(key);
+    return h("article", { class: "card mcard" },
+      h("div", { class: "cover" }, h("button", { class: "abre", type: "button", onclick: abrir, "aria-label": `Abrir ${str(a.titulo)}` }, capaObra(a)), selo(S.marcas[key])),
+      h("div", null, h("span", { class: "edt" }, tipoObra(a))),
+      h("button", { class: "abre", type: "button", onclick: abrir }, h("span", { class: "tit" }, str(a.titulo)), h("span", { class: "quem" }, [a.autor, a.ano].map(str).filter(Boolean).join(", "))),
+      h("div", { class: "meta mono" }, [a.tempo, a.pais].map(str).filter(Boolean).map((m) => h("span", null, m))),
+      a.onde ? h("div", { class: "onde-l" }, str(a.onde)) : null,
+      a.texto ? h("p", { class: "txt" }, str(a.texto)) : null,
+      a.recepcao ? h("p", { class: "rec" }, str(a.recepcao)) : null,
+      a.ponte ? h("p", { class: "ponte" }, "Para quem gosta de ", h("b", null, str(a.ponte))) : null,
+      badgeAoVivo(a.titulo_original, a.titulo, a.autor),
+      h("button", { class: "ler", type: "button", onclick: abrir }, arr(a.resenha).length ? cfg.ler : "Abrir"),
+      h("div", { class: "acts" }, botaoTrailer(a), botaoStremio(a), marcas(key, cfg.rot)),
+      linksObra(a, cfg));
+  }
+  function guiaObra(g, cfg) {
+    const obras = arr(g[cfg.lista]);
+    return h("section", { class: "spread", id: g._id },
+      h("div", { class: "wrap" },
+        h("div", { style: "min-width:0" },
+          h("div", { class: "tipo mono" }, h("span", { class: "dot", "aria-hidden": "true" }), `Guia · ${str(g.tipo)}`),
+          h("h3", null, str(g.titulo)),
+          g.subtitulo ? h("p", { class: "sub" }, str(g.subtitulo)) : null,
+          g.texto ? h("p", { class: "corpo" }, str(g.texto)) : null,
+          g.ponte ? h("p", { class: "ponte" }, "Ponte com o que você gosta: ", h("b", null, str(g.ponte))) : null),
+        h("ol", { class: "tracks obras", "aria-label": `Guia ${str(g.titulo)}` }, obras.map((a, i) => {
+          const key = `${g._id}~${i}`;
+          const abrir = () => abrirLeitura(key);
+          return h("li", null,
+            h("span", { class: "tn", "aria-hidden": "true" }, i + 1),
+            h("button", { class: "abre", type: "button", onclick: abrir, "aria-label": `Abrir ${str(a.titulo)}` }, capaObra(a)),
+            h("div", { style: "min-width:0" },
+              h("button", { class: "abre", type: "button", onclick: abrir }, h("span", { class: "t-art" }, str(a.titulo)), " · ", h("span", { class: "t-alb" }, str(a.autor)), a.ano ? h("span", { class: "mono", style: "opacity:.7" }, ` · ${str(a.ano)}`) : null),
+              a.onde ? h("span", { class: "t-onde" }, str(a.onde)) : null,
+              a.nota ? h("p", { class: "t-nota" }, str(a.nota)) : null,
+              badgeAoVivo(a.titulo_original, a.titulo, a.autor),
+              h("div", { class: "acts" }, h("button", { class: "ler", type: "button", onclick: abrir }, cfg.ler), botaoTrailer(a), botaoStremio(a), marcas(key, cfg.rot))));
+        }))));
+  }
+  function blocoRevista(cfg, fallback) {
+    if (!S.loaded[cfg.ed]) return [estado(`abrindo ${cfg.nome}`, "A edição aparece aqui assim que o arquivo da revista responder.")];
+    const { eds, ed } = edicaoRevista(cfg);
+    if (!ed) return fallback();
+    const itens = S[cfg.it].filter((i) => i.edicao === ed._id).sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0));
+    const guias = new Map(S[cfg.gu].filter((g) => g.edicao === ed._id).map((g) => [g._id, g]));
+    const dest = itens.find((i) => i.destaque);
+    const partes = [];
+    const sel = eds.length > 1 ? h("label", { class: "edsel mono" }, "Edição ",
+      (() => { const s = h("select", { onchange: (e) => { S.selRev[cfg.nome] = e.target.value; render(); window.scrollTo(0, 0); } }, eds.map((e) => h("option", { value: e._id }, `Nº ${str(e.numero)} · ${str(e.mes)}`))); s.value = ed._id; return s; })()) : null;
+    {
+      const capas = [], toc = [];
+      let nT = 0, nG = 0, k = 0;
+      if (dest) capas.push({ a: { capa: dest.capa, artista: dest.autor, album: dest.titulo, _tipo: dest.tipo || "obra" }, capa: true });
+      for (const b of arr(ed.layout)) {
+        if (b.tipo === "secao") {
+          k++;
+          const l = itens.filter((i) => i.secao === b.secao && i !== dest);
+          nT += l.length;
+          l.forEach((i) => capas.push({ a: { capa: i.capa, artista: i.autor, album: i.titulo, _tipo: i.tipo || "obra" } }));
+          if (l.length) toc.push({ n: secaoNum(k), titulo: (cfg.secoes[b.secao] || {}).titulo || b.secao, id: `${cfg.nome}-${b.secao}` });
+        } else if (b.tipo === "guia" && guias.get(b.id)) {
+          const g = guias.get(b.id);
+          nG++; nT += arr(g[cfg.lista]).length;
+          arr(g[cfg.lista]).forEach((i) => capas.push({ a: { capa: i.capa, artista: i.autor, album: i.titulo, _tipo: i.tipo || "obra" } }));
+          toc.push({ n: "◆", titulo: str(g.titulo), id: g._id, guia: true });
+        }
+      }
+      if (dest) nT++;
+      if (ed.aprofundamento) toc.push({ n: "◆", titulo: "Em profundidade", id: `profundo-${cfg.nome}`, guia: true });
+      const nomeObra = cfg.nome === "livros" ? ["livro", "livros"] : ["título", "títulos"];
+      partes.push(banner({ nome: cfg.nome, numero: str(ed.numero), mes: str(ed.mes).toLowerCase(), capas, toc,
+        stats: [plural(nT, ...nomeObra), nG ? plural(nG, "guia", "guias") : ""].filter(Boolean).join(" · ") }));
+    }
+    if (dest) partes.push(h("section", { class: "wrap capa capa-obra", id: "capa" },
+      h("div", { class: "capa-img poster" }, capaObra(dest), h("div", { class: "badge", "aria-hidden": "true" }, "Matéria de capa")),
+      h("div", { style: "min-width:0" },
+        h("div", { class: "kicker mono" }, `${cfg.edicaoRot} · edição nº ${str(ed.numero)} · ${str(ed.mes)}`),
+        h("h2", null, str(ed.manchete || dest.titulo)),
+        ed.editorial ? h("p", { class: "lede" }, str(ed.editorial)) : null,
+        h("p", { class: "album-line" }, str(dest.titulo), " — ", h("em", null, [dest.autor, dest.ano].map(str).filter(Boolean).join(", "))),
+        h("div", { class: "meta mono", style: "margin:8px 0 6px" }, [tipoObra(dest), dest.tempo, dest.pais].map(str).filter(Boolean).map((m) => h("span", null, m))),
+        dest.onde ? h("div", { class: "onde-l", style: "margin-bottom:10px" }, str(dest.onde)) : null,
+        dest.texto ? h("p", { class: "txt", style: "margin:0 0 14px" }, str(dest.texto)) : null,
+        h("div", { class: "acts", style: "gap:14px 20px" }, h("button", { class: "ler", type: "button", onclick: () => abrirLeitura(dest._id) }, `${cfg.ler} de capa`), botaoTrailer(dest), botaoStremio(dest), marcas(dest._id, cfg.rot)),
+        sel ? h("div", { style: "margin-top:16px" }, sel) : null)));
+    { const pr = blocoProfundo(ed, cfg.nome); if (pr) partes.push(pr); }
+    let n = 0;
+    for (const b of arr(ed.layout)) {
+      if (b.tipo === "secao") {
+        n++;
+        const def = cfg.secoes[b.secao] || { titulo: b.secao, sub: "" };
+        const lista = itens.filter((i) => i.secao === b.secao && i !== dest);
+        if (!lista.length) continue;
+        // Seção temática (anime, quadrinhos): o layout pode trazer `tema` {titulo, texto}; itens com `lancamento` vão para um bloco à parte.
+        const tema = b.tema && typeof b.tema === "object" ? b.tema : null;
+        const novos = tema ? lista.filter((i) => i.lancamento) : [];
+        const base = tema ? lista.filter((i) => !i.lancamento) : lista;
+        partes.push(h("section", { class: "secao", id: `${cfg.nome}-${b.secao}` }, h("div", { class: "wrap" },
+          h("div", { class: "sec-head" }, h("span", { class: "num", "aria-hidden": "true" }, secaoNum(n)), h("h3", null, def.titulo), h("p", null, def.sub)),
+          tema ? h("div", { class: "eixo" }, h("div", { class: "eixo-k mono" }, "Eixo do mês"), h("h4", null, str(tema.titulo)), tema.texto ? h("p", null, str(tema.texto)) : null) : null,
+          h("div", { class: "mgrid" }, base.map((a) => cardObra(a, a._id, cfg))),
+          novos.length ? h("div", { class: "eixo-novos" }, h("div", { class: "eixo-k mono" }, novos.length > 1 ? "Lançamentos do mês" : "Lançamento do mês"), h("div", { class: "mgrid" }, novos.map((a) => cardObra(a, a._id, cfg)))) : null)));
+      } else if (b.tipo === "guia" && guias.get(b.id)) partes.push(guiaObra(guias.get(b.id), cfg));
+    }
+    if (cfg === REVISTAS.cinema) { const k = blocoChaves(); if (k) partes.push(h("section", { class: "secao", id: "cinema-config" }, h("div", { class: "wrap" }, k))); }
+    return partes;
+  }
+  function entradasRevista(cfg, ed) {
+    const out = [];
+    const itens = S[cfg.it].filter((i) => i.edicao === ed._id).sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0));
+    const dest = itens.find((i) => i.destaque);
+    if (dest) out.push({ key: dest._id, a: dest, ctx: `${cfg.edicaoRot} · matéria de capa`, cfg });
+    for (const b of arr(ed.layout)) {
+      if (b.tipo === "secao") for (const it of itens) { if (it.secao === b.secao && it !== dest) out.push({ key: it._id, a: it, ctx: `${cfg.edicaoRot} · ${(cfg.secoes[b.secao] || {}).titulo || b.secao}`, cfg }); }
+      else if (b.tipo === "guia") {
+        const g = S[cfg.gu].find((x) => x._id === b.id);
+        if (g) arr(g[cfg.lista]).forEach((a, i) => out.push({ key: `${g._id}~${i}`, a, ctx: `Guia · ${str(g.titulo)} · ${i + 1} de ${arr(g[cfg.lista]).length}`, guia: g, cfg }));
+      }
+    }
+    return out;
+  }
+
+  // ---------- Agenda: the Radar cultural inside the magazine ----------
+  // Mirrors the Radar dashboard it replaces: search, Quando/Onde/O quê filters, the Radar's score, full cards
+  // with picks, sessions and festival days, metrics, "Saber mais" links, artist chips that play in the dock,
+  // marks (radar:<key>) and comments (S.comentarios), both synced back to the radar by tools/sync_radar.py.
+  const TIPOS_AG = { cinema: "Cinema", musica: "Música", erudita: "Música e arte erudita", artes: "Artes visuais", teatro: "Teatro e dança", festival: "Festival", livros: "Livros", outros: "Outros" };
+  const REG_AG = { tijuca: "Grande Tijuca", "zona-sul": "Zona Sul", centro: "Centro", rio: "Rio, outras zonas", "estado-rj": "Estado do RJ", sp: "São Paulo" };
+  const PESO_AG = { tijuca: 1, "zona-sul": 1, centro: 0.92, rio: 0.75, "estado-rj": 0.6, sp: 0.5 };
+  const ONDE_AG = [["tijuca", "Só Tijuca e Grande Tijuca", ["tijuca"]], ["perto", "Perto: Tijuca, Zona Sul, Centro", ["tijuca", "zona-sul", "centro"]], ["rio", "Cidade do Rio", ["tijuca", "zona-sul", "centro", "rio"]], ["estado", "Estado do RJ", ["estado-rj"]], ["sp", "São Paulo", ["sp"]], ["todos", "Tudo", null]];
+  const QUANDO_AG = [["hoje", "Hoje", 0], ["agora", "Agora e próximos 7 dias", 7], ["fds", "Neste fim de semana", null], ["mes", "Próximos 30 dias", 30], ["tudo", "Tudo no radar", 3650]];
+  const nrm = (t) => str(t).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const isoHoje = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+  // Used by the semana tab and the cross-links: the next date of an event, or null when it is over.
+  function datasDoEvento(ev) {
+    const out = [];
+    for (const s of arr(ev.sessoes)) if (s.data) out.push({ data: s.data, hora: s.hora, local: s.local || ev.local, pick: ev });
+    for (const p of arr(ev.destaques)) for (const s of arr(p.sessoes)) if (s.data) out.push({ data: s.data, hora: s.hora, local: s.local || p.local, pick: p });
+    for (const d of arr(ev.dias)) if (d.data) out.push({ data: d.data, hora: d.hora, local: d.local, dia: d });
+    return out.sort((a, b) => (a.data + (a.hora || "")).localeCompare(b.data + (b.hora || "")));
+  }
+  function proximaDoEvento(ev) {
+    const hoje = isoHoje();
+    const futuras = datasDoEvento(ev).filter((x) => x.data >= hoje);
+    if (futuras.length) return futuras[0];
+    if (str(ev.inicio) > hoje) return { data: ev.inicio };
+    if (!ev.fim || str(ev.fim) >= hoje) return { data: hoje, emCurso: true };
+    return null;
+  }
+
+  // Dates, as in the Radar (local midnight Date objects).
+  const agHoje = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
+  const agD = (s) => { const m = str(s).match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; };
+  const agDias = (a, b) => Math.round((b - a) / 864e5);
+  const agCurta = (d) => `${d.getDate()} ${MESES[d.getMonth()]}`;
+  // Rio weekend: Sunday is just today, Saturday is Sat-Sun, any other day is the coming Fri-Sun.
+  function agFds() {
+    const t = agHoje(), w = t.getDay(), mais = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+    if (w === 0) return { a: t, b: t };
+    if (w === 6) return { a: t, b: mais(t, 1) };
+    const a = mais(t, 5 - w); return { a, b: mais(a, 2) };
+  }
+  // Filters apply only while the agenda tab renders; cards elsewhere (semana tab) show everything.
+  let AGF = null;
+  const agF = () => AGF || { quando: "tudo", onde: "todos", tipo: "todos", ts: [] };
+  function agJanela() { const q = agF().quando; if (q === "hoje") { const t = agHoje(); return { a: t, b: t }; } return q === "fds" ? agFds() : null; }
+  function agNaJanela(s) { const w = agJanela(); if (!w || !s) return true; const d = agD(s); return !!d && d >= w.a && d <= w.b; }
+  function agMin(hh) { const m = str(hh).toLowerCase().match(/(\d{1,2})\s*[h:]\s*(\d{2})?/); return m ? Number(m[1]) * 60 + Number(m[2] || 0) : null; }
+  // A session still counts until it ends: its "ate" time (or an "até 0h" note), else three hours after it starts.
+  function agSessaoFutura(s) {
+    const d = agD(s.data), t = agHoje();
+    if (!d) return false; if (d > t) return true; if (d < t) return false;
+    const m = agMin(s.hora); if (m == null) return true;
+    const am = str(s.obs).match(/at[ée]\s*(?:as\s*|às\s*)?(\d{1,2}\s*h(?:\s*\d{2})?)/i);
+    let fimMin = agMin(s.ate) ?? (am ? agMin(am[1]) : null);
+    if (fimMin != null && fimMin <= m) fimMin += 1440;
+    const n = new Date(); return (fimMin ?? m + 180) > n.getHours() * 60 + n.getMinutes();
+  }
+  function agProxSessao(p) { const xs = arr(p.sessoes).filter(agSessaoFutura).map((x) => agD(x.data).getTime() + (agMin(x.hora) ?? 0) * 6e4); return xs.length ? Math.min(...xs) : Infinity; }
+  function agDetalhada(ev) { return arr(ev.sessoes).length > 0 || arr(ev.destaques).some((d) => arr(d.sessoes).length || d.temporada) || arr(ev.dias).length > 0; }
+  function agSessoesNaJanela(ev) {
+    const j = agJanela(), t = agHoje();
+    return arr(ev.sessoes).some((x) => agSessaoFutura(x) && agNaJanela(x.data))
+      || arr(ev.destaques).some((d) => arr(d.sessoes).some((x) => agSessaoFutura(x) && agNaJanela(x.data)) || (d.temporada && (!d.fim || agD(d.fim) >= t) && (!d.inicio || !j || agD(d.inicio) <= j.b)))
+      || arr(ev.dias).some((x) => agNaJanela(x.data) && agD(x.data) >= t);
+  }
+  const emTij = (t) => /tijuca|vila isabel|grajaú|grajau|maracanã|maracana|andaraí|andarai|praça da bandeira|praca da bandeira|alto da boa vista|usina/i.test(str(t));
+  function picksTij(ev) { return arr(ev.destaques).map((d) => ({ ...d, sessoes: arr(d.sessoes).filter((s) => emTij(s.bairro) || emTij(s.local)) })).filter((d) => d.sessoes.length || emTij(d.local)); }
+
+  // Search: accents and case ignored, every term must appear (event, picks or festival days).
+  const agNorm = (t) => str(t).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  function agJuntar(x, campos) {
+    const o = [], j = (i) => (typeof i === "object" && i ? JSON.stringify(i) : str(i));
+    for (const c of campos) { const v = x[c]; if (v == null) continue; if (Array.isArray(v)) o.push(v.map(j).join(" ")); else if (typeof v === "object") o.push(Object.values(v).map(j).join(" ")); else o.push(str(v)); }
+    return agNorm(o.join(" "));
+  }
+  const CAMPOS_EV = ["titulo", "local", "bairro", "cidade", "quando", "artistas", "sobre", "porque", "fonte", "tituloDestaques", "mostra", "diretor", "origem", "temporada"];
+  const CAMPOS_PICK = ["titulo", "diretor", "ano", "origem", "mostra", "local", "artistas", "sobre", "porque", "temporada", "tituloBusca"];
+  const agCasa = (txt, ts) => ts.every((t) => txt.includes(t));
+  const txtEv = (ev) => `${agJuntar(ev, CAMPOS_EV)} ${agNorm(TIPOS_AG[ev.tipo])} ${agNorm(REG_AG[ev.regiao])} ${agJuntar(ev, ["reviews"])}`;
+  const txtPick = (d) => `${agJuntar(d, CAMPOS_PICK)} ${agJuntar(d, ["reviews"])} ${agNorm(arr(d.sessoes).map((s) => [s.local, s.bairro].map(str).join(" ")).join(" "))}`;
+  const txtDia = (d) => agJuntar(d, ["atracoes", "artistas", "nota", "local"]);
+  function casaEvento(ev) { const ts = agF().ts; if (!ts.length || agCasa(txtEv(ev), ts)) return true; return arr(ev.destaques).some((d) => agCasa(txtPick(d), ts)) || arr(ev.dias).some((d) => agCasa(txtDia(d), ts)); }
+  const casaDireto = (ev) => { const ts = agF().ts; return !ts.length || agCasa(txtEv(ev), ts); };
+
+  function agVisivel(ev) {
+    const t = agHoje(), f = agF();
+    const fim = agD(ev.fim) || (ev.emCartaz ? null : agD(ev.inicio)), ini = agD(ev.inicio) || fim;
+    if (fim && fim < t) return false;
+    if (f.ts.length) return casaEvento(ev);
+    const jc = agJanela();
+    if (jc) { if (ini && ini > jc.b) return false; if (fim && fim < jc.a) return false; if (agDetalhada(ev) && !agSessoesNaJanela(ev)) return false; }
+    else { const jan = (QUANDO_AG.find((q) => q[0] === f.quando) || QUANDO_AG[3])[2]; if (ini && agDias(t, ini) > jan) return false; }
+    if (f.onde === "tijuca") { const ok = arr(ev.destaques).length ? picksTij(ev).length > 0 : ev.regiao === "tijuca" || emTij(ev.bairro) || emTij(ev.local); if (!ok) return false; }
+    else { const regs = (ONDE_AG.find((o) => o[0] === f.onde) || [])[2]; if (regs && !regs.includes(ev.regiao)) return false; }
+    if (f.tipo !== "todos" && ev.tipo !== f.tipo) return false;
+    return true;
+  }
+  // The Radar's ordering: affinity weighted by region, ending soon, a session today or tomorrow, "quero" first.
+  function agScore(ev) {
+    const r = decisaoRadar(ev.id);
+    let s = (Number(ev.afinidade) || 3) * 20 * (PESO_AG[ev.regiao] ?? 0.6);
+    const t = agHoje(), fim = agD(ev.fim) || agD(ev.inicio), ini = agD(ev.inicio);
+    if (fim) { const df = agDias(t, fim); if (df <= 3) s += 15; else if (df <= 7) s += 8; }
+    if (ini && agDias(t, ini) > 30) s -= 10;
+    if (agDetalhada(ev)) { const prox = Math.min(agProxSessao(ev), ...arr(ev.destaques).map(agProxSessao), Infinity); const k = prox === Infinity ? 99 : Math.floor((prox - t) / 864e5); if (k === 0) s += 40; else if (k === 1) s += 20; }
+    if (r === "quero") s += 200; if (r === "talvez") s += 20;
+    return s;
+  }
+
+  function decisaoRadar(chave) {
+    const local = S.marcas[`radar:${chave}`];
+    const r = (S.agenda && S.agenda.retorno && S.agenda.retorno[chave]) || {};
+    const emLocal = S.marcasEm[`radar:${chave}`] || "";
+    if (local !== undefined || emLocal) return emLocal >= str(r.em) ? local : r.decisao;
+    return r.decisao;
+  }
+  // The comment typed here wins over the radar's note when it is newer.
+  function notaRadar(chave) {
+    const c = S.comentarios[chave], r = (S.agenda && S.agenda.retorno && S.agenda.retorno[chave]) || {};
+    if (c && (!r.nota || str(c.em) >= str(r.em))) return str(c.texto);
+    return str(r.nota);
+  }
+  const idNota = (k) => "ag-nota-" + str(k).replace(/[^A-Za-z0-9_-]/g, "-");
+  function marcasAgenda(chave, mini) {
+    const cur = decisaoRadar(chave);
+    const op = mini ? [["quero", "Quero"], ["talvez", "Talvez"], ["fui", "Fui"], ["nao", "Não"]] : [["quero", "Quero ir"], ["talvez", "Talvez"], ["fui", "Fui"], ["nao", "Não é pra mim"]];
+    const aberto = S.agNota === chave, ida = idaDeKey(chave);
+    return h("div", { class: "ag-marcas" + (mini ? " mini" : "") },
+      op.map(([v, t]) => h("button", { type: "button", "aria-pressed": String(cur === v), disabled: !S.podeMarcar, "data-ida-op": v === "fui" ? `fui:${chave}` : null, onclick: () => marcarRadar(chave, cur === v ? null : v) }, t)),
+      ida ? h("button", { type: "button", class: "ag-reg", "data-ida-op": `reg:${chave}`, onclick: () => abrirEditor(ida, `reg:${chave}`) }, "Ver registro") : null,
+      h("button", { type: "button", class: "ag-com", "aria-expanded": String(aberto), disabled: !S.podeMarcar,
+        onclick: () => { S.agNota = aberto ? null : chave; render(); if (!aberto) setTimeout(() => document.getElementById(idNota(chave))?.focus(), 0); } },
+      notaRadar(chave) ? "Editar comentário" : "Comentar"));
+  }
+  function editorNota(chave, titulo) {
+    const n = notaRadar(chave);
+    if (S.agNota !== chave) return n ? h("p", { class: "ag-salvo" }, "Seu comentário: ", n) : null;
+    const ta = h("textarea", { id: idNota(chave), rows: "2", "aria-label": `Comentário sobre ${str(titulo)}`, placeholder: "O que o radar deve saber sobre isto?", oninput: (e) => { S.agRasc[chave] = e.target.value; } });
+    ta.value = S.agRasc[chave] ?? n;
+    const fechar = () => { delete S.agRasc[chave]; S.agNota = null; };
+    return h("div", { class: "ag-nota" }, ta,
+      h("button", { type: "button", onclick: () => { const v = ta.value.trim(); fechar(); comentar(chave, v); } }, "Salvar"),
+      h("button", { type: "button", class: "sec", onclick: () => { fechar(); render(); } }, "Cancelar"));
+  }
+
+  // Cross-links: names that appear both in the radar and in a magazine edition.
+  let indices = null;
+  function construirIndices() {
+    const revista = new Map(), aoVivo = new Map();
+    const pos = (nome, ref) => { const k = nrm(nome); if (k.length >= 3 && !revista.has(k)) revista.set(k, ref); };
+    for (const it of S.itens) pos(it.artista, { key: it._id, rot: `${str(it.artista)} · ${str(it.album)}` });
+    for (const g of S.guias) arr(g.albuns).forEach((a, i) => pos(a.artista, { key: `${g._id}~${i}`, rot: `${str(a.artista)} · ${str(a.album)}` }));
+    for (const it of S.cine_itens) { pos(it.titulo, { key: it._id, rot: str(it.titulo) }); pos(it.titulo_original, { key: it._id, rot: str(it.titulo) }); }
+    for (const g of S.cine_guias) arr(g.filmes).forEach((a, i) => { pos(a.titulo, { key: `${g._id}~${i}`, rot: str(a.titulo) }); pos(a.titulo_original, { key: `${g._id}~${i}`, rot: str(a.titulo) }); });
+    for (const it of S.livro_itens) pos(it.autor, { key: it._id, rot: `${str(it.autor)} · ${str(it.titulo)}` });
+    for (const g of S.livro_guias) arr(g.livros).forEach((a, i) => pos(a.autor, { key: `${g._id}~${i}`, rot: `${str(a.autor)} · ${str(a.titulo)}` }));
+    for (const ev of arr(S.agenda && S.agenda.eventos)) {
+      if (!proximaDoEvento(ev)) continue;
+      const nomes = [...arr(ev.artistas)];
+      if (ev.tipo === "musica" && !ev.destaques && !ev.dias) nomes.push(ev.titulo);
+      for (const p of arr(ev.destaques)) nomes.push(...arr(p.artistas), p.titulo, p.tituloBusca);
+      for (const d of arr(ev.dias)) nomes.push(...arr(d.artistas));
+      for (const n of nomes) {
+        const k = nrm(n);
+        if (k.length < 3) continue;
+        const prox = proximaDoEvento(ev);
+        const atual = aoVivo.get(k);
+        if (!atual || prox.data < atual.data) aoVivo.set(k, { ev, data: prox.data, local: prox.local || ev.local });
+      }
+    }
+    return { revista, aoVivo };
+  }
+  function idx() { if (!indices) indices = construirIndices(); return indices; }
+  function irParaEvento(id) {
+    S.aba = "agenda"; S.agQuando = "tudo"; S.agOnde = "todos"; S.agTipo = "todos"; S.agQ = ""; hashAba("agenda");
+    if (decisaoRadar(id) === "nao") S.agDispOpen = true;
+    if (S.aberto) fecharLeitura();
+    document.activeElement?.blur?.();
+    render();
+    setTimeout(() => {
+      const el = document.getElementById(`ev-${id}`);
+      if (!el) return;
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+      el.querySelector(FOCAVEIS)?.focus({ preventScroll: true });
+    }, 50);
+  }
+  function badgeAoVivo(...nomes) {
+    if (!S.agenda) return null;
+    for (const n of nomes) {
+      const hit = idx().aoVivo.get(nrm(n));
+      if (hit) return h("button", { class: "ao-vivo", type: "button", onclick: () => irParaEvento(hit.ev.id), title: "Ver na agenda" },
+        `Ao vivo no Rio · ${fmtData(hit.data)}${hit.local ? " · " + str(hit.local).split(",")[0] : ""}`);
+    }
+    return null;
+  }
+  function linkRevista(...nomes) {
+    for (const n of nomes) {
+      const ref = idx().revista.get(nrm(n));
+      if (ref) return h("button", { class: "na-revista", type: "button", onclick: () => abrirLeitura(ref.key) }, `Na revista: ${ref.rot}`);
+    }
+    return null;
+  }
+
+  // Artists: a chip per name that plays in the dock (site mode) and opens YouTube Music / Spotify.
+  // YouTube Music comes first: a known playlist id (channel uploads UU…, album OLAK5uy_…) plays as a video in the dock;
+  // otherwise the Spotify artist embed, as the slim bar. Names match exactly first, then loosely (nrm).
+  const artIdxs = new Map();
+  function idArtista(m, nome, ok) {
+    m = m || {};
+    let c = artIdxs.get(ok);
+    if (!c || c.de !== m) { c = { de: m, idx: new Map() }; for (const [n, v] of Object.entries(m)) { const k = nrm(n); if (k && !c.idx.has(k)) c.idx.set(k, v); } artIdxs.set(ok, c); }
+    const id = str(Object.prototype.hasOwnProperty.call(m, nome) ? m[nome] : c.idx.get(nrm(nome))).trim();
+    return ok.test(id) ? id : null;
+  }
+  const RE_SP = /^[A-Za-z0-9]{22}$/, RE_YT = /^(UU|OLAK5uy_|PL|RD)[A-Za-z0-9_-]{8,}$/;
+  const spotifyIdDe = (nome) => idArtista(S.agArtistas, nome, RE_SP);
+  const youtubeIdDe = (nome) => idArtista(S.agArtistasYT, nome, RE_YT);
+  function chipArtista(nome) {
+    nome = str(nome).trim();
+    if (!nome) return null;
+    const yt = youtubeIdDe(nome), sp = spotifyIdDe(nome), q = encodeURIComponent(nome);
+    const emb = yt ? `https://www.youtube-nocookie.com/embed/videoseries?list=${yt}&rel=0` : sp ? `https://open.spotify.com/embed/artist/${sp}?utm_source=generator&theme=0` : null;
+    const ativo = !!emb && tocando.url === emb;
+    return h("span", { class: "ag-art" }, h("b", null, nome),
+      S.modo === "site" && emb ? h("button", { class: "ouvir ag-ouvir", type: "button", "aria-pressed": String(ativo), "aria-label": `${ativo ? "Tocando" : "Ouvir aqui"}: ${nome}${yt ? " (YouTube Music)" : " (Spotify)"}`, title: yt ? "Toca aqui pelo YouTube Music" : "Toca aqui pelo Spotify", onclick: () => tocar(emb, nome, yt ? "no YouTube Music" : "no Spotify", false) }, ativo ? "Tocando" : "Ouvir aqui") : null,
+      h("a", { class: "ag-ref", href: yt ? (yt.startsWith("UU") ? `https://music.youtube.com/channel/UC${yt.slice(2)}` : `https://music.youtube.com/playlist?list=${yt}`) : `https://music.youtube.com/search?q=${q}`, target: "_blank", rel: "noopener", title: yt ? `${nome} no YouTube Music` : `Buscar ${nome} no YouTube Music` }, "YouTube Music"),
+      h("a", { class: "ag-ref", href: sp ? `https://open.spotify.com/artist/${sp}` : `https://open.spotify.com/search/${q}`, target: "_blank", rel: "noopener", title: `${nome} no Spotify` }, "Spotify"));
+  }
+  function linhaArtistas(lista) {
+    const nomes = arr(lista).map(str).filter((n) => n.trim());
+    if (!nomes.length) return null;
+    return h("div", { class: "ag-artistas" }, h("span", { class: "ag-lbl" }, "Ouvir"), nomes.map(chipArtista));
+  }
+
+  // "Saber mais" chips, metrics and reviews, as in the Radar.
+  const enc = encodeURIComponent;
+  const AGU = {
+    imdb: (q, nome) => `https://www.imdb.com/find/?q=${enc(q)}&s=${nome ? "nm" : "tt"}`,
+    rt: (q) => `https://www.rottentomatoes.com/search?search=${enc(q)}`,
+    lb: (q) => `https://letterboxd.com/search/${enc(q)}/`,
+    yt: (q) => `https://www.youtube.com/results?search_query=${enc(q)}`,
+    mapa: (q) => `https://www.google.com/maps/search/?api=1&query=${enc(q)}`,
+    web: (q) => `https://www.google.com/search?q=${enc(q)}`,
+  };
+  const agRef = (txt, url, title) => h("a", { class: "ag-ref", href: url, target: "_blank", rel: "noopener", title: title || null }, txt);
+  const cidadeDe = (ev) => (ev.regiao === "sp" ? "São Paulo" : ev.regiao === "estado-rj" ? str(ev.cidade) || "Rio de Janeiro" : "Rio de Janeiro");
+  function linhaFilme(d) {
+    const q = str(d.tituloBusca || d.titulo);
+    return h("div", { class: "ag-refs" }, h("span", { class: "ag-lbl" }, "Saber mais"),
+      agRef("IMDb", AGU.imdb(q, d.imdbNome), "Buscar no IMDb"), agRef("Rotten Tomatoes", AGU.rt(q), "Buscar no Rotten Tomatoes"),
+      agRef("Letterboxd", AGU.lb(q), "Buscar no Letterboxd"), agRef("Trailer", AGU.yt(`${q}${d.ano ? " " + str(d.ano) : ""} trailer`), "Buscar trailer no YouTube"));
+  }
+  function blocoMetricas(x) {
+    const out = [];
+    const em = x.metricasEm ? ` (consultado em ${str(x.metricasEm).split("-").reverse().join("/")})` : "";
+    if (arr(x.metricas).length) out.push(h("div", { class: "ag-met" }, arr(x.metricas).map((m) => {
+      const inner = [h("b", null, `${str(m.k)}:`), str(m.v)];
+      return safeUrl(m.url) ? h("a", { href: safeUrl(m.url), target: "_blank", rel: "noopener", title: `Fonte${em}` }, inner) : h("span", null, inner);
+    })));
+    if (x.reviews && x.reviews.texto) out.push(h("p", { class: "ag-rev" }, h("span", { class: "ag-lbl" }, "Reviews"), str(x.reviews.texto),
+      arr(x.reviews.fontes).filter((f) => f && safeUrl(f.url)).map((f) => h("a", { href: safeUrl(f.url), target: "_blank", rel: "noopener" }, str(f.nome) || "fonte"))));
+    return out.length ? h("div", { class: "ag-mets" }, out) : null;
+  }
+  function refsDoPick(ev, d) {
+    if (d.refs === false) return null;
+    if (ev.tipo === "cinema") return linhaFilme(d);
+    if (Array.isArray(d.artistas)) return linhaArtistas(d.artistas);
+    const cid = cidadeDe(ev);
+    if (ev.tipo === "livros") {
+      const q = `${str(d.titulo)}${d.diretor ? " " + str(d.diretor) : ""}`;
+      return h("div", { class: "ag-refs" }, h("span", { class: "ag-lbl" }, "Saber mais"), agRef("Buscar", AGU.web(q)),
+        agRef("Goodreads", `https://www.goodreads.com/search?q=${enc(q)}`), d.local ? agRef("Mapa", AGU.mapa(`${str(d.local)}, ${cid}`)) : null);
+    }
+    if (["teatro", "artes", "outros", "erudita"].includes(ev.tipo)) {
+      return h("div", { class: "ag-refs" }, h("span", { class: "ag-lbl" }, "Saber mais"),
+        agRef("Buscar", AGU.web(`${str(d.titulo)} ${str(d.local || ev.local)} ${cid}`)), agRef("Vídeos", AGU.yt(`${str(d.titulo)} ${str(d.local)}`)),
+        d.local ? agRef("Mapa", AGU.mapa(`${str(d.local)}, ${cid}`)) : null);
+    }
+    return null;
+  }
+  function refsDoEvento(ev) {
+    const out = [];
+    let art = ev.artistas;
+    if (!art && ev.tipo === "musica" && !ev.destaques && !ev.dias && str(ev.titulo).length < 40 && !/[:(]/.test(str(ev.titulo))) art = [ev.titulo];
+    const a = linhaArtistas(art); if (a) out.push(a);
+    if (ev.tipo === "cinema" && ev.refs !== false && !arr(ev.destaques).length && ev.diretor) out.push(linhaFilme(ev));
+    const chips = [], buscar = () => agRef("Buscar", AGU.web(`${str(ev.titulo)} ${cidadeDe(ev)}`));
+    if (["artes", "teatro", "festival", "outros", "livros", "erudita"].includes(ev.tipo) && !arr(ev.destaques).some((d) => d.refs !== false && d.titulo)) chips.push(buscar());
+    else if (["artes", "festival", "outros", "livros", "erudita"].includes(ev.tipo)) chips.push(buscar());
+    const semMapa = ev.mapa === false || (ev.tipo === "cinema" && ev.destaques);
+    const loc = typeof ev.mapa === "string" && ev.mapa ? ev.mapa : (ev.local && str(ev.local).length < 80 && !/ e |\bsalas\b|cinemas/i.test(str(ev.local)) ? `${str(ev.local)}, ${str(ev.bairro)}, ${cidadeDe(ev)}` : null);
+    if (!semMapa && loc) chips.push(agRef("Mapa", AGU.mapa(loc)));
+    if (chips.length) out.push(h("div", { class: "ag-refs" }, h("span", { class: "ag-lbl" }, "Saber mais"), chips));
+    return out.length ? h("div", { class: "ag-mets" }, out) : null;
+  }
+  function agRotulo(s, hora) { const d = agD(s); if (!d) return str(s); const k = agDias(agHoje(), d); return `${k === 0 ? "hoje" : k === 1 ? "amanhã" : DSEM[d.getDay()]}, ${agCurta(d)}${hora ? " " + str(hora).toLowerCase() : ""}`; }
+
+  // One session row (date, place, note, buy link, map), shared by picks and by events that carry their own `sessoes`.
+  function liSessao(ev, s) {
+    const esg = s.status === "esgotado";
+    return h("li", null,
+      h("span", { class: "d" + (esg ? " off" : "") }, agRotulo(s.data, s.hora)),
+      h("span", { class: "l" + (esg ? " off" : "") }, [s.local, s.bairro].map(str).filter(Boolean).join(", ") + (s.obs ? ` (${str(s.obs)})` : "")),
+      esg ? h("span", { class: "esg" }, "esgotado") : safeUrl(s.link) ? h("a", { href: safeUrl(s.link), target: "_blank", rel: "noopener" }, "Comprar") : null,
+      h("a", { class: "mapa", href: AGU.mapa([s.local, s.bairro, cidadeDe(ev)].map(str).filter(Boolean).join(", ")), target: "_blank", rel: "noopener", title: "Ver no mapa" }, "mapa"));
+  }
+  // An event is one card: its own sessions (a show, a play's run, a film's screenings) sit inside it.
+  function sessoesDoEvento(ev) {
+    const ss = arr(ev.sessoes).filter(agSessaoFutura).filter((s) => agNaJanela(s.data)).sort((a, b) => (str(a.data) + str(a.hora)).localeCompare(str(b.data) + str(b.hora)));
+    return ss.length ? h("ul", { class: "ag-sess ag-sess-ev" }, ss.map((s) => liSessao(ev, s))) : null;
+  }
+  // Credits line of a single-event card (film, book or mostra), as the pick rows showed it.
+  function credEvento(ev) {
+    if (arr(ev.destaques).length) return null;
+    const c = [ev.diretor, ev.ano, ev.origem, ev.duracao ? `${str(ev.duracao)} min`.replace(/ min min$/, " min") : null, ev.mostra].map(str).filter(Boolean).join(", ");
+    return c ? h("p", { class: "ag-cred" }, c) : null;
+  }
+
+  // Picks ("O que ver para você") with their sessions, and festival days, laid out as a tight grid of rows.
+  // Secondary detail (synopses, metrics, reviews, film links) waits behind the card's "Detalhes" toggle (S.agInfo).
+  const PICKS_VIS = 4;
+  function agDestaques(ev) {
+    const box = h("div", { class: "ag-dest" }), f = agF(), ts = f.ts, t = agHoje(), info = !!S.agInfo[ev.id];
+    if (arr(ev.destaques).length) {
+      const rank = (d) => { const r = decisaoRadar(`${ev.id}__${d.id}`); return (r === "quero" ? 100 : 0) + (r === "nao" ? -100 : 0) + (Number(d.afinidade) || 3) * 10; };
+      const lista = (f.onde === "tijuca" ? picksTij(ev) : arr(ev.destaques))
+        .map((d) => ({ ...d, sessoes: arr(d.sessoes).filter(agSessaoFutura).filter((s) => agNaJanela(s.data)).sort((a, b) => (str(a.data) + str(a.hora)).localeCompare(str(b.data) + str(b.hora))) }))
+        .filter((d) => d.sessoes.length || (d.temporada && (!d.fim || agD(d.fim) >= t)))
+        .filter((d) => !ts.length || casaDireto(ev) || agCasa(txtPick(d), ts))
+        .sort((a, b) => {
+          if (agJanela()) return agProxSessao(a) - agProxSessao(b) || rank(b) - rank(a);
+          const pa = agProxSessao(a) - t < 2 * 864e5 ? 60 : 0, pb = agProxSessao(b) - t < 2 * 864e5 ? 60 : 0;
+          return rank(b) + pb - (rank(a) + pa);
+        });
+      const aberto = !!S.agAbertos[ev.id], corta = lista.length > PICKS_VIS + 1, mostrar = aberto || !corta ? lista : lista.slice(0, PICKS_VIS);
+      if (lista.length) box.append(h("h4", { class: "ag-dt" }, `${str(ev.tituloDestaques) || "O que ver para você"}`, h("span", { class: "n" }, String(lista.length))));
+      for (const d of mostrar) {
+        const key = `${ev.id}__${d.id}`, r = decisaoRadar(key), comArt = Array.isArray(d.artistas);
+        box.append(h("div", { class: "ag-pick" + (r ? " " + r : "") },
+          h("h5", null, str(d.titulo)),
+          (() => { const c = [d.diretor, d.ano, d.origem, d.duracao ? `${str(d.duracao)} min` : null, d.mostra, d.local].map(str).filter(Boolean).join(", "); return c ? h("p", { class: "cred" }, c) : null; })(),
+          info && d.sobre ? h("p", { class: "ag-sobre" }, str(d.sobre)) : null,
+          info ? blocoMetricas(d) : null,
+          d.porque ? h("p", { class: "pw" }, str(d.porque)) : null,
+          d.temporada ? h("p", { class: "pw" }, h("b", null, "Temporada: "), str(d.temporada), safeUrl(d.link) ? " " : null, safeUrl(d.link) ? h("a", { href: safeUrl(d.link), target: "_blank", rel: "noopener" }, "Ingressos") : null) : null,
+          d.sessoes.length ? h("ul", { class: "ag-sess" }, d.sessoes.map((s) => liSessao(ev, s))) : null,
+          comArt || info ? refsDoPick(ev, d) : null,
+          linkRevista(...arr(d.artistas), d.titulo, d.tituloBusca),
+          (() => { const m = marcasAgenda(key, true); m.append(h("button", { type: "button", class: "ag-btn-convite mini mono", title: "Criar convite para esta atração", onclick: () => abrirConvite(ev, d) }, "✉️ Convidar")); return m; })(),
+          editorNota(key, d.titulo)));
+      }
+      if (corta) box.append(h("button", { class: "ag-tog ag-mais", type: "button", "aria-expanded": String(aberto), onclick: () => { S.agAbertos[ev.id] = !aberto; render(); } }, aberto ? `Mostrar só os ${PICKS_VIS} primeiros` : `Ver todos os ${lista.length} (mais ${lista.length - PICKS_VIS})`));
+    }
+    const dias = arr(ev.dias).filter((x) => agD(x.data) >= t && agNaJanela(x.data)).filter((x) => !ts.length || casaDireto(ev) || agCasa(txtDia(x), ts));
+    if (dias.length) {
+      box.append(h("h4", { class: "ag-dt" }, "Dias do festival", h("span", { class: "n" }, String(dias.length))));
+      for (const d of dias) {
+        const key = `${ev.id}__dia-${d.data}`;
+        box.append(h("div", { class: "ag-pick dia" + (d.recomendado ? " rec" : "") + (decisaoRadar(key) ? " " + decisaoRadar(key) : "") },
+          h("h5", null, agRotulo(d.data), d.recomendado ? h("span", { class: "seu" }, "o seu dia") : null),
+          arr(d.atracoes).length ? h("p", { class: "cred" }, arr(d.atracoes).map(str).join(", ")) : null,
+          d.local || d.hora ? h("p", { class: "cred" }, [d.hora, d.local, d.preco].map(str).filter(Boolean).join(", ")) : null,
+          d.nota ? h("p", { class: "pw" }, str(d.nota)) : null,
+          linhaArtistas(d.artistas),
+          linkRevista(...arr(d.artistas)),
+          safeUrl(d.link) || d.local ? h("p", { class: "ag-links" }, safeUrl(d.link) ? h("a", { href: safeUrl(d.link), target: "_blank", rel: "noopener" }, "Ingressos") : null,
+            d.local ? h("a", { href: AGU.mapa(`${str(d.local)}, ${cidadeDe(ev)}`), target: "_blank", rel: "noopener" }, "Mapa") : null) : null,
+          marcasAgenda(key, true),
+          editorNota(key, `${str(ev.titulo)}, ${agRotulo(d.data)}`)));
+      }
+    }
+    return box.childNodes.length ? box : null;
+  }
+
+  // Is there anything the "Detalhes" toggle would reveal on this card?
+  function agTemDetalhes(ev) {
+    const det = (x) => arr(x.metricas).length || (x.reviews && x.reviews.texto);
+    return !!(det(ev) || str(ev.sobre).length > 150 || arr(ev.destaques).some((d) => d.sobre || det(d) || (!Array.isArray(d.artistas) && d.refs !== false && ["cinema", "livros", "teatro", "artes", "outros"].includes(ev.tipo))));
+  }
+
+  // One event card; also used by the semana tab (where no agenda filter applies).
+  // Listings-guide layout: coloured date block, then title, a where line, a when/price line, the radar's reason,
+  // links and artist chips, marks; the synopsis is clamped to two lines until "Detalhes" opens it.
+  function abrirConvite(ev, d) {
+    if (!ev && !d) return;
+    const evId = d ? `${ev.id}__${d.id}` : ev.id;
+    const titulo = str(d ? d.titulo : ev.titulo);
+    const local = str((d && d.local) || ev.local || "Rio de Janeiro");
+    const bairro = str((d && d.sessoes && d.sessoes[0] && d.sessoes[0].bairro) || ev.bairro || "Rio de Janeiro");
+    const tipo = TIPOS_AG[ev.tipo] || "evento cultural";
+    
+    let sessoes = [];
+    if (d && arr(d.sessoes).length) {
+      sessoes = arr(d.sessoes);
+    } else if (arr(ev.sessoes).length) {
+      sessoes = arr(ev.sessoes);
+    } else if (arr(ev.destaques).length) {
+      for (const pick of ev.destaques) {
+        if (arr(pick.sessoes).length) sessoes.push(...pick.sessoes);
+      }
+    }
+    
+    let artistas = [];
+    if (d && arr(d.artistas).length) {
+      artistas = arr(d.artistas);
+    } else if (arr(ev.artistas).length) {
+      artistas = arr(ev.artistas);
+    } else if (arr(ev.destaques).length) {
+      for (const pick of ev.destaques) {
+        if (arr(pick.artistas).length) artistas.push(...pick.artistas);
+      }
+    }
+    artistas = [...new Set(artistas.map(str).filter(Boolean))];
+
+    const preco = str((d && d.sessoes && d.sessoes[0] && d.sessoes[0].obs) || d?.preco || ev.preco || (!d && ev.sessoes && ev.sessoes[0] && ev.sessoes[0].obs) || "");
+    const linkIngresso = safeUrl((d && d.sessoes && d.sessoes[0] && d.sessoes[0].link) || d?.link || ev.link || (ev.sessoes && ev.sessoes[0] && ev.sessoes[0].link) || "");
+    const linkMapa = AGU.mapa(`${local}, ${bairro}, Rio de Janeiro`);
+    const linkTrailer = safeUrl(d?.trailer || ev.trailer || "");
+    const reviews = d?.reviews || ev.reviews || null;
+    const porque = str(d?.porque || ev.porque || ev.sobre || "");
+
+    const urlConvite = `${window.location.origin}${window.location.pathname}#convite=${encodeURIComponent(evId)}`;
+    const dlg = document.getElementById("dlg-convite");
+    if (!dlg) return;
+
+    let statusCopia = null;
+
+    const renderConteudo = () => {
+      dlg.replaceChildren(h("div", { class: "convite-container" },
+        h("div", { class: "convite-topo-bar" },
+          h("span", { class: "convite-selo mono" }, `FAIXA OCULTA · CONVITE CULTURAL · ${tipo.toUpperCase()}`),
+          h("button", { class: "convite-fechar", type: "button", onclick: () => dlg.close(), "aria-label": "Fechar" }, "×")),
+        
+        h("h2", { class: "convite-tit" }, titulo),
+        h("p", { class: "convite-chamada" }, "Você foi convidado(a) para este evento pelo Radar Cultural Faixa Oculta"),
+
+        h("div", { class: "convite-grid-info" },
+          h("div", { class: "convite-info-item" },
+            h("span", { class: "lbl" }, "📍 Onde"),
+            h("b", null, local),
+            bairro ? h("span", { style: "color:var(--muted);font-size:var(--fs-xs);" }, bairro) : null,
+            h("a", { href: linkMapa, target: "_blank", rel: "noopener", style: "font-size:var(--fs-xs);margin-top:2px;" }, "Abrir no Google Maps ↗")),
+          h("div", { class: "convite-info-item" },
+            h("span", { class: "lbl" }, "📅 Quando"),
+            sessoes.length ? h("ul", { style: "list-style:none;margin:0;padding:0;display:grid;gap:2px;" },
+              sessoes.slice(0, 3).map((s) => h("li", null, h("b", null, agRotulo(s.data, s.hora)), s.obs ? h("span", { style: "color:var(--muted);font-size:var(--fs-xs);display:block;" }, s.obs) : null))
+            ) : h("b", null, str(ev.quando || "Consulte a programação"))),
+          preco || linkIngresso ? h("div", { class: "convite-info-item" },
+            h("span", { class: "lbl" }, "🎟️ Ingressos"),
+            preco ? h("span", null, preco) : null,
+            linkIngresso ? h("a", { href: linkIngresso, target: "_blank", rel: "noopener", style: "font-weight:700;font-size:var(--fs-xs);margin-top:2px;" }, "Comprar ingresso / Info ↗") : null
+          ) : null),
+
+        porque ? [
+          h("h4", { class: "convite-secao-tit" }, "Por que ir / O que esperar"),
+          h("p", { class: "convite-desc" }, porque)
+        ] : null,
+
+        artistas.length ? [
+          h("h4", { class: "convite-secao-tit" }, `Line-up & Ouça as bandas (${artistas.length})`),
+          h("div", { class: "convite-artistas-lista" }, artistas.map((nome) => chipArtista(nome)))
+        ] : null,
+
+        reviews && reviews.texto ? [
+          h("h4", { class: "convite-secao-tit" }, "Recepção Crítica"),
+          h("div", { class: "convite-review-box" },
+            h("p", null, `“${reviews.texto}”`),
+            arr(reviews.fontes).length ? h("span", { class: "convite-review-fontes" }, `Fontes: ${arr(reviews.fontes).map((f) => typeof f === "string" ? f : (f.nome || "")).filter(Boolean).join(", ")}`) : null)
+        ] : null,
+
+        linkTrailer ? [
+          h("h4", { class: "convite-secao-tit" }, "Vídeo / Apresentação"),
+          h("div", { style: "margin:4px 0;" },
+            h("a", { href: linkTrailer, target: "_blank", rel: "noopener", class: "convite-btn-acao" }, "▶ Assistir no YouTube ↗"))
+        ] : null,
+
+        statusCopia ? h("div", { style: "padding:8px 12px;background:#eef6ee;border:1px solid #c2e2c2;color:#1e5e1e;border-radius:4px;font-size:var(--fs-s);font-weight:600;" }, statusCopia) : null,
+
+        h("div", { class: "convite-acoes-bar" },
+          h("button", {
+            type: "button",
+            class: "convite-btn-acao destaque",
+            onclick: () => {
+              if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(urlConvite).then(() => {
+                  statusCopia = "✓ Link de convite copiado para a área de transferência!";
+                  renderConteudo();
+                  setTimeout(() => { statusCopia = null; renderConteudo(); }, 3500);
+                }).catch(() => {
+                  prompt("Copie o link abaixo:", urlConvite);
+                });
+              } else {
+                prompt("Copie o link abaixo:", urlConvite);
+              }
+            }
+          }, "🔗 Copiar link de convite"),
+
+          h("a", {
+            class: "convite-btn-acao",
+            target: "_blank",
+            rel: "noopener",
+            href: `https://api.whatsapp.com/send?text=${encodeURIComponent(`Bora nesse show? 🎵\n\n*${titulo}*\n📍 ${local}\n📅 ${sessoes.length ? agRotulo(sessoes[0].data, sessoes[0].hora) : str(ev.quando || "")}\n\nOuça as bandas e veja a programação completa no convite:\n${urlConvite}`)}`
+          }, "💬 Enviar pelo WhatsApp"),
+
+          navigator.share ? h("button", {
+            type: "button",
+            class: "convite-btn-acao",
+            onclick: () => {
+              navigator.share({
+                title: `Convite: ${titulo}`,
+                text: `Bora nesse show? ${titulo} no ${local}.`,
+                url: urlConvite
+              }).catch(() => {});
+            }
+          }, "📤 Compartilhar") : null,
+
+          h("button", {
+            type: "button",
+            class: "convite-btn-acao",
+            onclick: () => dlg.close()
+          }, "Fechar")
+        )
+      ));
+    };
+
+    renderConteudo();
+    if (!dlg.open) dlg.showModal();
+    dlg.scrollTop = 0;
+
+    history.replaceState(null, "", `#convite=${encodeURIComponent(evId)}`);
+    dlg.onclose = () => {
+      if (window.location.hash.startsWith("#convite=")) {
+        history.replaceState(null, "", window.location.pathname + window.location.search);
+      }
+    };
+  }
+
+  function checarDeepLinkConvite() {
+    const hash = window.location.hash || "";
+    const search = new URLSearchParams(window.location.search);
+    let convId = search.get("convite");
+    if (!convId && hash.startsWith("#convite=")) {
+      convId = decodeURIComponent(hash.slice(9));
+    }
+    if (!convId || !S.agenda?.eventos) return;
+
+    for (const ev of arr(S.agenda.eventos)) {
+      if (ev.id === convId) {
+        setTimeout(() => abrirConvite(ev, null), 150);
+        return;
+      }
+      for (const d of arr(ev.destaques)) {
+        if (d.id === convId || `${ev.id}__${d.id}` === convId) {
+          setTimeout(() => abrirConvite(ev, d), 150);
+          return;
+        }
+      }
+    }
+  }
+
+
+
+  function cardEvento(ev) {
+    const tipo = TIPOS_AG[ev.tipo] ? ev.tipo : "outros", dec = decisaoRadar(ev.id);
+    const t = agHoje(), fim = agD(ev.fim), ini = agD(ev.inicio);
+    let ate = "", resta = "";
+    if (ini && ini > t) { ate = agCurta(ini); const d = agDias(t, ini); resta = d === 1 ? "começa amanhã" : `começa em ${d} dias`; }
+    else if (fim) { ate = `até ${agCurta(fim)}`; const d = agDias(t, fim); resta = d < 0 ? "encerrado" : d === 0 ? "último dia" : d === 1 ? "acaba amanhã" : `faltam ${d} dias`; }
+    else if (ev.emCartaz) { ate = "em cartaz"; resta = "encerramento a confirmar"; }
+    else if (ini) { ate = agCurta(ini); resta = "hoje"; }
+    const link = safeUrl(ev.link), info = !!S.agInfo[ev.id], temDet = agTemDetalhes(ev);
+    const marcas = marcasAgenda(ev.id);
+    if (temDet) marcas.append(h("button", { type: "button", class: "ag-det", "aria-expanded": String(info), onclick: () => { S.agInfo[ev.id] = !info; render(); } }, info ? "Menos detalhes" : "Detalhes"));
+    marcas.append(h("button", { type: "button", class: "ag-btn-convite mono", title: "Criar convite e compartilhar este evento", onclick: () => abrirConvite(ev, null) }, "✉️ Convidar"));
+    const onde = [ev.local, ev.bairro].map(str).filter(Boolean).join(", "), quando = [ev.quando, ev.preco].map(str).filter(Boolean).join(". ");
+    return h("article", { class: "ag-ev" + (dec === "quero" ? " marcado" : "") + (dec ? " d-" + dec : ""), id: `ev-${ev.id}`, style: `--tc:var(--t-${tipo});--tcl:var(--tl-${tipo})` },
+      h("div", { class: "ag-data" }, h("span", { class: "k" }, TIPOS_AG[tipo]), h("b", null, ate), h("span", null, resta)),
+      h("div", { class: "ag-corpo" },
+        h("h3", null, link ? h("a", { href: link, target: "_blank", rel: "noopener", title: "Abrir a página do evento" }, str(ev.titulo)) : str(ev.titulo)),
+        onde || REG_AG[ev.regiao] ? h("p", { class: "ag-onde" }, onde, REG_AG[ev.regiao] ? h("span", { class: "reg" }, REG_AG[ev.regiao]) : null) : null,
+        credEvento(ev),
+        quando ? h("p", { class: "ag-quando" }, quando) : null,
+        sessoesDoEvento(ev),
+        ev.porque ? h("p", { class: "ag-porque" }, str(ev.porque)) : null,
+        ev.sobre ? h("p", { class: "ag-sobre" + (info ? "" : " clamp") }, str(ev.sobre)) : null,
+        info ? blocoMetricas(ev) : null,
+        link || ev.fonte ? h("p", { class: "ag-links" }, link ? h("a", { href: link, target: "_blank", rel: "noopener" }, "Programação e ingressos") : null, ev.fonte ? h("span", { class: "fonte" }, `Fonte: ${str(ev.fonte)}`) : null) : null,
+        refsDoEvento(ev),
+        linkRevista(...arr(ev.artistas), ev.titulo),
+        marcas,
+        editorNota(ev.id, ev.titulo),
+        agDestaques(ev)));
+  }
+
+  function blocoPlaylists(ag) {
+    const p = ag.playlists || {};
+    const itens = [["semana", "Esta semana"], ["trinta", "Próximos 30 dias"]].map(([k, rot]) => ({ rot, d: p[k] })).filter((x) => x.d && safeUrl(x.d.url));
+    if (!itens.length) return null;
+    const ant = arr(p.anteriores).filter((a) => a && safeUrl(a.url));
+    const mais = !!(str(p.obs) || ant.length), aberto = !!S.agPlInfo;
+    return h("section", { class: "pls", "aria-labelledby": "ag-pls-tit" },
+      h("h4", { class: "ag-rt", id: "ag-pls-tit" }, "Playlists dos shows"),
+      h("div", { class: "pls-g" }, itens.map(({ rot, d }) => {
+        const bandas = arr(d.artistas).map(str).filter(Boolean);
+        // These playlists are private to Fabio's Spotify account, and Spotify refuses to embed private playlists: link out only.
+        const emb = null;
+        const ativo = !!emb && tocando.url === emb;
+        return h("div", { class: "pl-card" }, h("b", null, str(d.nome) || `Radar: ${rot}`),
+          h("span", { class: "pl-meta" }, [rot, d.intervalo].map(str).filter(Boolean).join(", ") + (bandas.length ? ` · ${bandas.length} bandas` : "")),
+          h("div", { class: "acts" },
+            S.modo === "site" && emb ? h("button", { class: "ouvir ag-ouvir", type: "button", "aria-pressed": String(ativo), onclick: () => tocar(emb, "Radar", str(d.nome) || rot, false) }, ativo ? "Tocando" : "Ouvir aqui") : null,
+            h("a", { href: safeUrl(d.url), target: "_blank", rel: "noopener", class: "ag-ref" }, "Spotify"),
+            bandas.length ? h("details", null, h("summary", null, "Bandas"), h("p", null, bandas.join(", "))) : null));
+      })),
+      p.em || mais ? h("p", { class: "pl-note" }, p.em ? h("span", { class: "pl-gerado" }, `Gerado em ${new Date(p.em).toLocaleDateString("pt-BR")}, a cada segunda e quinta; cinco músicas por banda, em bloco. `) : null,
+        mais ? h("button", { type: "button", class: "ag-tog", "aria-expanded": String(aberto), onclick: () => { S.agPlInfo = !aberto; render(); } }, aberto ? "Esconder notas" : "Notas e versões anteriores") : null) : null,
+      aberto && p.obs ? h("p", { class: "pl-note" }, str(p.obs)) : null,
+      aberto && ant.length ? h("p", { class: "pl-note pl-old" }, "Versões anteriores: ", ant.map((a) => h("a", { href: safeUrl(a.url), target: "_blank", rel: "noopener" }, str(a.nome) || "playlist"))) : null);
+  }
+
+  // The agenda tab: a sticky rail (title, search, filters, shortcuts, playlists) beside the event list on wide
+  // screens; on phones everything stacks and the filter rows scroll sideways.
+  let agTm = null;
+  // Cards have very different heights, so a plain grid leaves holes. Pack them into columns: each card goes to the
+  // shortest column (by an estimate of its height), which keeps the radar's order reading left to right, top to bottom.
+  const nColsAgenda = () => (window.matchMedia && matchMedia("(min-width: 1500px)").matches ? 3 : window.matchMedia && matchMedia("(min-width: 980px)").matches ? 2 : 1);
+  function alturaEvento(ev) {
+    const picks = Math.min(arr(ev.destaques).length, 4), dias = arr(ev.dias).length;
+    return 190 + picks * 70 + dias * 46 + str(ev.porque).length * 0.35 + str(ev.sobre).length * 0.12 + arr(ev.artistas).length * 18;
+  }
+  function colunasAgenda(evs) {
+    const n = nColsAgenda();
+    if (n === 1) return h("div", { class: "ag-lista" }, evs.map(cardEvento));
+    const cols = Array.from({ length: n }, () => ({ h: 0, els: [] }));
+    for (const ev of evs) { const c = cols.reduce((m, x) => (x.h < m.h ? x : m), cols[0]); c.els.push(cardEvento(ev)); c.h += alturaEvento(ev) + 14; }
+    return h("div", { class: "ag-cols", style: `--ncol:${n}` }, cols.map((c) => h("div", { class: "ag-col" }, c.els)));
+  }
+  function blocoAgenda() {
+    if (!S.loaded.agenda) return [estado("abrindo a agenda", "Os eventos do Radar cultural aparecem aqui assim que o arquivo da revista responder.")];
+    const ag = S.agenda;
+    if (!ag) return [estado("agenda vazia", "A agenda do Radar cultural entra aqui na próxima sincronização diária.")];
+    AGF = { quando: S.agQuando, onde: S.agOnde, tipo: S.agTipo, ts: agNorm(S.agQ).split(/\s+/).filter(Boolean) };
+    try {
+      const vis = arr(ag.eventos).filter(agVisivel);
+      const ativos = vis.filter((e) => decisaoRadar(e.id) !== "nao").sort((a, b) => agScore(b) - agScore(a));
+      const disp = vis.filter((e) => decisaoRadar(e.id) === "nao");
+      const qOn = AGF.ts.length > 0;
+      const futuros = arr(ag.eventos).filter((e) => { const f = agD(e.fim) || agD(e.inicio); return !f || f >= agHoje(); }).length;
+      const chip = (atual, v, txt, set, tc) => h("button", { class: "chip" + (tc ? " ag-tc" : ""), type: "button", "aria-pressed": String(atual === v), style: tc ? `--tc:var(--t-${tc});--tcl:var(--tl-${tc})` : null, onclick: () => { set(v); render(); } }, txt);
+      const resumo = str(ag.rodada && ag.rodada.resumo);
+      const head = h("header", { class: "ag-head" },
+        h("div", { class: "kicker mono" }, "Agenda · Radar cultural"),
+        h("h2", null, "o que fazer no Rio"),
+        h("p", { class: "lede" }, "Encontre shows, exposições, peças e sessões. Marque o que quer ver e registre suas idas no diário."),
+        h("p", { class: "ag-varre" },
+          ag.rodada && ag.rodada.em ? `Última varredura: ${new Date(ag.rodada.em).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}. ${resumo.slice(0, 220)}${resumo.length > 220 ? "…" : ""} ` : "",
+          `${futuros} ${futuros === 1 ? "item" : "itens"} no radar.`));
+      const campo = h("input", { id: "ag-q", type: "search", placeholder: "Banda, filme, local, bairro, livro…", autocomplete: "off", enterkeyhint: "search", "aria-describedby": qOn ? "ag-res" : null,
+        oninput: (e) => { S.agQ = e.target.value; clearTimeout(agTm); agTm = setTimeout(render, 150); },
+        onkeydown: (e) => { if (e.key === "Escape" && S.agQ) { e.preventDefault(); S.agQ = ""; clearTimeout(agTm); render(); } } });
+      campo.value = S.agQ;
+      const n = ativos.length + disp.length;
+      const frow = (rot, grupo) => h("div", { class: "ag-frow" + (qOn ? " pausado" : "") }, h("span", { class: "mono" }, rot), grupo);
+      const ctrl = h("div", { class: "ag-ctrl" },
+        h("div", { class: "ag-busca", role: "search" },
+          h("label", { for: "ag-q", class: "mono" }, "Buscar"),
+          h("div", { class: "campo" }, campo, qOn ? h("button", { type: "button", "aria-label": "Limpar a busca", onclick: () => { S.agQ = ""; clearTimeout(agTm); render(); setTimeout(() => document.getElementById("ag-q")?.focus(), 0); } }, "Limpar") : null),
+          qOn ? h("p", { class: "ag-res", id: "ag-res", role: "status" }, `${n} ${n === 1 ? "evento encontrado" : "eventos encontrados"} em todo o radar (os filtros de data, lugar e tipo ficam pausados enquanto você busca).`) : null),
+        frow("Quando", h("div", { class: "ag-filtros", role: "group", "aria-label": "Quando" }, QUANDO_AG.map(([v, t]) => chip(S.agQuando, v, t, (x) => (S.agQuando = x))))),
+        frow("Onde", h("div", { class: "ag-filtros", role: "group", "aria-label": "Onde" }, ONDE_AG.map(([v, t]) => chip(S.agOnde, v, t, (x) => (S.agOnde = x))))),
+        frow("O quê", h("div", { class: "ag-filtros", role: "group", "aria-label": "O quê" }, chip(S.agTipo, "todos", "Tudo", (x) => (S.agTipo = x)),
+          Object.entries(TIPOS_AG).map(([k, t]) => chip(S.agTipo, k, t, (x) => (S.agTipo = x), k)))));
+      const nIdas = S.agenda ? idasTodas().length : 0;
+      const ir = (id) => (e) => { e.preventDefault(); document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" }); };
+      const atalhos = h("nav", { class: "ag-atalhos", "aria-label": "Nesta página" },
+        h("a", { href: "#diario", onclick: (e) => { e.preventDefault(); trocarAba("diario"); } }, `Diário das idas${nIdas ? ` (${nIdas})` : ""}`),
+        S.db ? h("a", { href: "#ag-pedir", onclick: ir("ag-pedir") }, "Mandar um evento") : null,
+        h("a", { href: "#ag-gosto", onclick: ir("ag-gosto") }, "Seus gostos"));
+      const rail = h("div", { class: "ag-rail" }, h("div", { class: "ag-top" }, h("div", { style: "min-width:0;display:grid;gap:10px" }, head, atalhos), blocoPlaylists(ag)), ctrl);
+      const rotQ = (QUANDO_AG.find((q) => q[0] === S.agQuando) || [])[1] || "";
+      const conta = h("p", { class: "ag-conta" }, h("b", null, String(ativos.length)), ` ${ativos.length === 1 ? "evento" : "eventos"}`,
+        qOn ? ` para “${S.agQ.trim()}”` : ` · ${rotQ.toLowerCase()} · ${S.agOnde === "todos" ? "qualquer lugar" : ((ONDE_AG.find((o) => o[0] === S.agOnde) || [])[1] || "").toLowerCase()}${S.agTipo !== "todos" ? " · " + TIPOS_AG[S.agTipo].toLowerCase() : ""}`,
+        h("span", null, " · na ordem do radar"));
+      const notaSecao = S.agTipo === "erudita" && !qOn ? h("p", { class: "ag-secao" }, "Música e arte erudita: concertos de orquestra, música de câmara e coral, ópera, balé e recitais no Rio. Seção pedida por você; o radar ainda não aprendeu seu gosto aqui, então a afinidade vem como média.") : null;
+      const lista = ativos.length ? colunasAgenda(ativos)
+        : h("p", { class: "vazio" }, qOn ? "Nada no radar com esses termos." : "Nada neste filtro. Amplie “Onde” ou “Quando” para ver mais.");
+      const dispensados = disp.length ? h("div", { class: "ag-disp" },
+        h("button", { class: "ler", type: "button", "aria-expanded": String(!!S.agDispOpen), onclick: () => { S.agDispOpen = !S.agDispOpen; render(); } },
+          `${S.agDispOpen ? "Esconder" : "Mostrar"} ${disp.length} ${disp.length === 1 ? "item dispensado" : "itens dispensados"}`),
+        S.agDispOpen ? colunasAgenda(disp) : null) : null;
+      const pend = qOn ? null : blocoPendentes();
+      const main = h("div", { class: "ag-main" }, qOn ? null : blocoPedidoEvento(), pend, conta, notaSecao, lista, dispensados);
+      return [h("section", { class: "wrap ag-layout" }, rail, main), blocoGosto(ag)];
+    } finally { AGF = null; }
+  }
+
+  // ---------- Diário "fomos" and the taste profile, ported from the Radar ----------
+  // The magazine cannot write the radar's db. The owner's edits live next to his marks (estado doc, or localStorage
+  // on the site) as idas_mod {id: ida}, idas_del {id: ISO} and notas_novas [{id, texto, em}]; they are merged over the
+  // radar copy here, and tools/sync_radar.py copies them into the radar on the next daily sync.
+  const MESES_L = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+  const ITEM_ROT = { musica: "Bandas e artistas", erudita: "Concertos, ópera e balé", festival: "Bandas e artistas", cinema: "Filmes", teatro: "Peças e dança", artes: "Exposições", livros: "Livros e encontros", outros: "Outros" };
+  const isoDe = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const novoItem = (n) => ({ nome: str(n).trim(), viu: true, nota: 0, obs: "" });
+  const estrelasTxt = (k) => (k ? h("span", { class: "estrelas", "aria-label": `nota ${k} de 5` }, "★".repeat(k) + "☆".repeat(5 - k)) : null);
+  const tagSinc = () => h("span", { class: "sinc", title: "Guardado neste navegador" }, "salvo aqui");
+
+  // Radar visits minus deletions, local edits winning when newer, plus visits created here (ids "fo-…").
+  let idasCache = null;
+  function idasTodas() {
+    const base = arr(S.agenda && S.agenda.idas), mod = S.idasMod || {}, del = S.idasDel || {};
+    if (idasCache && idasCache.b === base && idasCache.m === mod && idasCache.d === del) return idasCache.v;
+    const vistos = new Set(), v = [];
+    for (const i of base) {
+      if (!i || !i.id) continue;
+      vistos.add(i.id);
+      if (del[i.id]) continue;
+      const m = mod[i.id];
+      v.push(m && typeof m === "object" && str(m.atualizadoEm) > str(i.atualizadoEm) ? { ...m, id: i.id, _pend: true } : i);
+    }
+    for (const [id, m] of Object.entries(mod)) if (!vistos.has(id) && !del[id] && m && typeof m === "object") v.push({ ...m, id, _pend: true });
+    v.sort((a, b) => (str(b.data) + str(b.hora)).localeCompare(str(a.data) + str(a.hora)));
+    idasCache = { b: base, m: mod, d: del, v };
+    return v;
+  }
+  const idaDeKey = (key) => (key ? idasTodas().find((i) => i.key === key) : null);
+
+  function ctxDeKey(key) {
+    const [evId, resto] = str(key).split("__");
+    const ev = arr(S.agenda && S.agenda.eventos).find((e) => e.id === evId);
+    if (!ev) return {};
+    if (resto && resto.startsWith("dia-")) { const dia = arr(ev.dias).find((d) => d.data === resto.slice(4)); return dia ? { ev, dia } : {}; }
+    if (resto) { const pick = arr(ev.destaques).find((d) => d.id === resto); return pick ? { ev, pick } : {}; }
+    return { ev };
+  }
+  // Band names hidden in a title like "A, B e C" that are not items yet.
+  function sugestoesDe(titulo, nomes, tipo) {
+    if (!["musica", "festival"].includes(tipo)) return [];
+    let t = str(titulo).replace(/\(.*?\)/g, ""); if (t.includes(":")) t = t.split(":").pop();
+    const parts = t.split(/,\s*|\s+e\s+/).map((s) => s.trim()).filter((s) => s.length > 1);
+    if (parts.length < 2) return [];
+    return parts.filter((p) => !nomes.some((n) => { const a = nrm(n), b = nrm(p); return a === b || a.includes(b) || b.includes(a); }));
+  }
+  function dataDoEvento(ev) { const hj = isoHoje(); if (ev.fim && ev.fim < hj) return ev.fim; if (ev.inicio && ev.inicio > hj) return ev.inicio; return hj; }
+  // A visit pre-filled from the event (or from the radar's snapshot when the event left the agenda).
+  function montarIda(key) {
+    const c = ctxDeKey(key), r = (S.agenda && S.agenda.retorno && S.agenda.retorno[key]) || {}, hj = isoHoje();
+    const base = { key, nota: 0, com: "", comentario: "", link: "", origem: "faixa-oculta", criadoEm: new Date().toISOString() };
+    if (!c.ev) {
+      const s = r.snap; if (!s) return null;
+      return { ...base, eventoId: str(s.eventoId), titulo: str(s.titulo), evento: str(s.evento), tipo: s.tipo || "outros", local: str(s.local), bairro: str(s.bairro), regiao: str(s.regiao), data: s.ultima || hj, hora: str(s.hora), itens: (arr(s.itens).length ? arr(s.itens) : [s.titulo]).map(novoItem), sugestoes: arr(s.sugestoes) };
+    }
+    const ev = c.ev, comum = { ...base, eventoId: ev.id, evento: str(ev.titulo), tipo: ev.tipo || "outros", regiao: str(ev.regiao) };
+    if (c.pick) {
+      const p = c.pick, ss = arr(p.sessoes).slice().sort((a, b) => (str(a.data) + str(a.hora)).localeCompare(str(b.data) + str(b.hora)));
+      const passadas = ss.filter((s) => str(s.data) <= hj), s = passadas.length ? passadas[passadas.length - 1] : (ss[0] || {});
+      const nomes = arr(p.artistas).length ? arr(p.artistas) : [p.titulo];
+      return { ...comum, titulo: str(p.titulo), local: str(s.local || p.local || ev.local), bairro: str(s.bairro || ev.bairro), data: s.data || (p.temporada ? hj : dataDoEvento(ev)), hora: str(s.hora), itens: nomes.map(novoItem), sugestoes: sugestoesDe(p.titulo, nomes, ev.tipo) };
+    }
+    if (c.dia) {
+      const d = c.dia, nomes = arr(d.artistas).length ? arr(d.artistas) : arr(d.atracoes).length ? arr(d.atracoes) : [ev.titulo];
+      return { ...comum, titulo: str(ev.titulo), local: str(d.local || ev.local), bairro: str(ev.bairro), data: d.data, hora: str(d.hora), itens: nomes.map(novoItem), sugestoes: [] };
+    }
+    const nomes = arr(ev.artistas).length ? arr(ev.artistas) : [ev.titulo];
+    return { ...comum, titulo: str(ev.titulo), local: str(ev.local), bairro: str(ev.bairro), data: dataDoEvento(ev), hora: "", itens: nomes.map(novoItem), sugestoes: sugestoesDe(ev.titulo, nomes, ev.tipo) };
+  }
+  function idaEmBranco() { return { titulo: "", evento: "", tipo: "musica", local: "", bairro: "", regiao: "", data: isoHoje(), hora: "", itens: [], sugestoes: [], nota: 0, com: "", comentario: "", link: "", origem: "faixa-oculta", criadoEm: new Date().toISOString() }; }
+
+  // Marks from the agenda buttons: "Fui" also opens the visit editor, pre-filled.
+  function marcarRadar(chave, valor) {
+    marcar(`radar:${chave}`, valor);
+    if (valor !== "fui" || !S.podeMarcar) return;
+    const ja = idaDeKey(chave);
+    abrirEditor(ja || montarIda(chave) || { ...idaEmBranco(), key: chave }, `fui:${chave}`);
+  }
+  function setMarca(key, valor) {
+    const novo = { ...S.marcas };
+    if (valor) novo[key] = valor; else delete novo[key];
+    S.marcas = novo; S.marcasEm = { ...S.marcasEm, [key]: new Date().toISOString() };
+  }
+  // One write with every per-viewer field (site: localStorage; claude.ai: the private estado doc).
+  function persistirEstado() {
+    if (S.modo === "site") {
+      try {
+        localStorage.setItem("fo-marcas", JSON.stringify(S.marcas)); localStorage.setItem("fo-marcas-em", JSON.stringify(S.marcasEm));
+        localStorage.setItem("fo-idas-mod", JSON.stringify(S.idasMod)); localStorage.setItem("fo-idas-del", JSON.stringify(S.idasDel));
+        sincronizarLocal();
+      localStorage.setItem("fo-notas-novas", JSON.stringify(S.notasNovas));
+      } catch (e) {}
+      return true;
+    }
+    if (!S.db || !S.uid) return false;
+    gravarEstado();
+    return true;
+  }
+  // Local copies the radar already has (same or newer) are dropped before writing.
+  function podarLocais() {
+    if (!S.agenda) return;
+    const base = new Map(arr(S.agenda.idas).filter((i) => i && i.id).map((i) => [i.id, i]));
+    const mod = {};
+    for (const [id, m] of Object.entries(S.idasMod || {})) { const b = base.get(id); if (!(b && str(b.atualizadoEm) >= str(m && m.atualizadoEm))) mod[id] = m; }
+    S.idasMod = mod;
+    const ids = new Set(arr(S.agenda.notas).map((n) => n && n.id));
+    S.notasNovas = arr(S.notasNovas).filter((n) => n && !ids.has(n.id));
+  }
+
+  // "Vocês foram?": quero/fui marks whose date passed in the last 45 days and still have no visit (Radar rules).
+  function pendentesIdas() {
+    if (!S.agenda || !S.podeMarcar) return [];
+    const hj = isoHoje(), lim = isoDe(new Date(agHoje().getTime() - 45 * 864e5)), out = [];
+    const ret = S.agenda.retorno || {};
+    const chaves = new Set([...Object.keys(ret), ...Object.keys(S.marcas).filter((k) => k.startsWith("radar:")).map((k) => k.slice(6))]);
+    for (const key of chaves) {
+      const dec = decisaoRadar(key);
+      if ((dec !== "quero" && dec !== "fui") || idaDeKey(key)) continue;
+      const c = ctxDeKey(key), r = ret[key] || {};
+      let ultima = null, titulo = null, sub = "";
+      if (c.ev) {
+        if (c.pick) { const ss = arr(c.pick.sessoes); if (!ss.length || ss.some(agSessaoFutura)) continue; ultima = ss.map((s) => str(s.data)).sort().pop(); titulo = c.pick.titulo; sub = c.ev.titulo; }
+        else if (c.dia) { if (str(c.dia.data) >= hj) continue; ultima = c.dia.data; titulo = c.ev.titulo; }
+        else if (key === c.ev.id) {
+          if (arr(c.ev.destaques).length || arr(c.ev.dias).length) continue;
+          const f = str(c.ev.fim || c.ev.inicio); if (!f || f >= hj) continue;
+          ultima = f; titulo = c.ev.titulo; sub = [c.ev.local, c.ev.bairro].map(str).filter(Boolean).join(", ");
+        } else continue;
+      } else if (r.snap) { if (!r.snap.ultima || r.snap.ultima >= hj) continue; ultima = r.snap.ultima; titulo = r.snap.titulo; sub = r.snap.evento || r.snap.local || ""; }
+      else continue;
+      if (!ultima || ultima < lim) continue;
+      out.push({ key, titulo: str(titulo), sub: str(sub), ultima: str(ultima) });
+    }
+    return out.sort((a, b) => b.ultima.localeCompare(a.ultima));
+  }
+  function blocoPendentes() {
+    const ps = pendentesIdas();
+    if (!ps.length) return null;
+    return h("div", { class: "ag-pend", role: "region", "aria-labelledby": "ag-pend-tit" },
+      h("h3", { id: "ag-pend-tit" }, "vocês foram?"),
+      h("p", null, "Marcados como “Quero ir” ou “Fui” que já aconteceram e ainda não estão no diário. Um toque abre o registro; os detalhes ficam para quando quiser."),
+      ps.map((p) => h("div", { class: "ag-pend-l" },
+        h("div", null, h("b", null, p.titulo), h("span", null, [p.sub, agRotulo(p.ultima)].filter(Boolean).join(" · "))),
+        h("div", { class: "ag-bt" },
+          h("button", { type: "button", class: "btn pri", "data-ida-op": `pend:${p.key}`, onclick: () => abrirEditor(montarIda(p.key) || { ...idaEmBranco(), key: p.key, titulo: p.titulo, data: p.ultima }, `pend:${p.key}`) }, "Sim, registrar"),
+          h("button", { type: "button", class: "btn", onclick: () => marcar(`radar:${p.key}`, "naofui") }, "Não fomos")))));
+  }
+
+  // The editor lives in its own dialog, outside the main render, so typing is never lost.
+  let edit = null, editOp = null, editFoco = null;
+  // Closing (save, delete, cancel, Escape) re-renders and returns focus to the button that opened the editor.
+  // Called right after close() and again by the dialog's close event; the second call does nothing.
+  function fecharEditor() { const d = document.getElementById("dlg-ida"); if (d.open) d.close(); aposFecharEditor(); }
+  function aposFecharEditor() {
+    if (!edit) return;
+    edit = null;
+    document.getElementById("dlg-ida").replaceChildren();
+    render();
+    const alvo = (editOp && document.querySelector(`[data-ida-op="${CSS.escape(editOp)}"]`)) || document.getElementById("ag-nova-ida");
+    editOp = null;
+    if (alvo && !alvo.disabled) alvo.focus({ preventScroll: false });
+  }
+  function abrirEditor(ida, op) {
+    edit = JSON.parse(JSON.stringify(ida));
+    delete edit._pend;
+    edit.itens = arr(edit.itens).map((i) => ({ ...novoItem(i.nome), ...i }));
+    edit.sugestoes = arr(edit.sugestoes);
+    edit._apagar = false;
+    editOp = op || null;
+    desenharEditor();
+    const d = document.getElementById("dlg-ida");
+    if (!d.open) d.showModal();
+    d.scrollTop = 0;
+    d.querySelector('[data-f="titulo"]')?.focus({ preventScroll: true });
+  }
+  function estrelasEd(val, onSet, rot, fk) {
+    const g = h("span", { class: "ed-stars", role: "group", "aria-label": rot });
+    const pintar = (v) => [...g.children].forEach((b, i) => b.setAttribute("aria-pressed", String(v >= i + 1)));
+    for (let n = 1; n <= 5; n++) g.append(h("button", { type: "button", "data-f": `${fk}-${n}`, "aria-label": `${n} ${n === 1 ? "estrela" : "estrelas"}`, onclick: () => { val = val === n ? 0 : n; onSet(val); pintar(val); } }, "★"));
+    pintar(val);
+    return g;
+  }
+  function desenharEditor() {
+    const d = document.getElementById("dlg-ida");
+    if (!edit) return;
+    const ae = document.activeElement, fk = editFoco || (ae && d.contains(ae) ? ae.getAttribute("data-f") : null);
+    editFoco = null;
+    const novo = !edit.id;
+    const inp = (k, attrs) => { const i = h("input", { type: "text", id: `ida-${k}`, "data-f": k, ...(attrs || {}) }); i.value = str(edit[k]); i.addEventListener("input", () => { edit[k] = i.value; }); return i; };
+    const campo = (rot, input) => h("label", { class: "fld" }, h("span", null, rot), input);
+    const redesenhar = (foco) => { editFoco = foco; desenharEditor(); };
+    const sel = h("select", { id: "ida-tipo", "data-f": "tipo" }, Object.entries(TIPOS_AG).map(([k, t]) => h("option", { value: k }, t)));
+    sel.value = TIPOS_AG[edit.tipo] ? edit.tipo : "outros";
+    sel.addEventListener("change", () => { edit.tipo = sel.value; });
+    const taCom = h("textarea", { id: "ida-comentario", "data-f": "comentario", rows: "3", placeholder: "Como foi a noite, o som, a casa…" });
+    taCom.value = str(edit.comentario); taCom.addEventListener("input", () => { edit.comentario = taCom.value; });
+    const itens = h("div", { class: "ed-itens" }, edit.itens.map((it, ix) => {
+      const nome = h("input", { type: "text", "data-f": `it${ix}-nome`, "aria-label": `Nome do item ${ix + 1}` });
+      nome.value = str(it.nome); nome.addEventListener("input", () => { it.nome = nome.value; });
+      const obs = h("input", { type: "text", class: "obs", "data-f": `it${ix}-obs`, placeholder: "nota rápida (opcional)", "aria-label": `Observação sobre ${str(it.nome) || "este item"}` });
+      obs.value = str(it.obs); obs.addEventListener("input", () => { it.obs = obs.value; });
+      const viu = h("input", { type: "checkbox", "data-f": `it${ix}-viu` }); viu.checked = it.viu !== false;
+      const stars = estrelasEd(Number(it.nota) || 0, (n) => { it.nota = n; }, `Nota para ${str(it.nome) || "este item"}`, `it${ix}-st`);
+      stars.hidden = it.viu === false;
+      const partes = str(it.nome).split(/,\s*|\s+e\s+/).map((s) => s.trim()).filter(Boolean);
+      const box = h("div", { class: "ed-item" + (it.viu === false ? " nv" : "") },
+        h("div", { class: "l1" }, nome, h("button", { type: "button", class: "ed-x", "data-f": `it${ix}-x`, "aria-label": `Remover ${str(it.nome) || "este item"}`,
+          onclick: () => { edit.itens.splice(ix, 1); redesenhar(edit.itens.length ? `it${Math.min(ix, edit.itens.length - 1)}-nome` : "novo-item"); } }, "×")),
+        h("div", { class: "l2" }, h("label", { class: "ed-chk" }, viu, h("span", null, "vimos")), stars,
+          partes.length > 1 ? h("button", { type: "button", class: "ed-lnk", "data-f": `it${ix}-sep`, onclick: () => { edit.itens.splice(ix, 1, ...partes.map(novoItem)); redesenhar(`it${ix}-nome`); } }, `separar em ${partes.length}`) : null),
+        obs);
+      viu.addEventListener("change", () => { it.viu = viu.checked; box.classList.toggle("nv", !viu.checked); stars.hidden = !viu.checked; });
+      return box;
+    }));
+    const sug = edit.sugestoes.filter((s) => !edit.itens.some((i) => nrm(i.nome) === nrm(s)));
+    const novoNome = h("input", { type: "text", "data-f": "novo-item", placeholder: "Outra banda, filme, obra…", "aria-label": "Adicionar item" });
+    const add = () => { const v = novoNome.value.trim(); if (!v) { novoNome.focus(); return; } edit.itens.push(novoItem(v)); redesenhar("novo-item"); };
+    novoNome.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); add(); } });
+    const err = h("p", { class: "ed-err", role: "alert" });
+    const fechar = fecharEditor;
+    const pode = S.podeMarcar;
+    d.replaceChildren(h("form", { class: "ida-ed", novalidate: true, onsubmit: (e) => { e.preventDefault(); salvarIda(err); } },
+      h("div", { class: "lt-bar" }, h("span", { class: "mono" }, novo ? "Diário · nova ida" : "Diário · registro"),
+        h("button", { class: "l-btn", type: "button", "data-f": "fechar", onclick: fechar, "aria-label": "Fechar sem salvar" }, "Fechar ×")),
+      h("h2", { id: "dlg-ida-tit" }, novo ? "registrar uma ida" : "o que vocês viram"),
+      campo("Ida (título)", inp("titulo", { placeholder: "Ex.: Black Pantera no Circo", required: true, "aria-required": "true" })),
+      edit.evento && edit.evento !== edit.titulo ? h("p", { class: "dica" }, `Dentro de: ${str(edit.evento)}`) : null,
+      h("div", { class: "g2" }, campo("Data", inp("data", { type: "date", required: true, "aria-required": "true" })), campo("Hora", inp("hora", { placeholder: "21h" }))),
+      h("div", { class: "g2" }, campo("Local", inp("local", { list: "ida-locais" })), campo("Bairro ou cidade", inp("bairro"))),
+      h("div", { class: "g2" }, campo("Com quem", inp("com", { placeholder: "Ex.: com a Carol" })), campo("Tipo", sel)),
+      h("h3", null, `O que vocês viram (${edit.itens.length})`),
+      h("p", { class: "dica" }, "Cada banda, filme ou obra fica separada, com a própria nota. Desmarque “vimos” para quem vocês perderam."),
+      itens,
+      sug.length ? h("div", { class: "ed-sug" }, h("span", { class: "ag-lbl" }, "Também no cartaz"),
+        sug.map((s, k) => h("button", { type: "button", "data-f": `sug-${k}`, onclick: () => { edit.itens.push(novoItem(s)); redesenhar(`it${edit.itens.length - 1}-nome`); } }, `+ ${s}`))) : null,
+      h("div", { class: "ed-add" }, novoNome, h("button", { type: "button", class: "btn", "data-f": "add", onclick: add }, "Adicionar")),
+      h("h3", null, "A noite"),
+      h("div", { class: "fld" }, h("span", null, "Nota geral"), estrelasEd(Number(edit.nota) || 0, (n) => { edit.nota = n; }, "Nota geral", "nota")),
+      campo("Comentário", taCom),
+      campo("Link (setlist, fotos, ingresso)", inp("link", { type: "url", placeholder: "https://", inputmode: "url" })),
+      h("datalist", { id: "ida-locais" }, nomesDeLocais().map((n) => h("option", { value: n }))),
+      h("h3", null, `Fotos (${fotosDe(edit).length})`),
+      fotosDe(edit).length ? h("div", { class: "fo-fotos" }, fotosDe(edit).map((f, ix) => h("span", { class: "fo-foto" }, h("img", { src: fotoUrl(f), alt: `Foto ${ix + 1}`, loading: "lazy" }),
+        h("button", { type: "button", class: "fo-x", "data-f": `foto${ix}-x`, "aria-label": `Tirar a foto ${ix + 1}`, onclick: () => { edit.fotos = fotosDe(edit).filter((x) => x !== f); redesenhar("add-fotos"); } }, "×")))) : null,
+      S.assets ? [seletorFotos("Adicionar fotos", async (fs) => {
+        err.textContent = "Preparando fotos…";
+        try { const ids = await subirFotos(fs); edit.fotos = [...fotosDe(edit), ...ids]; redesenhar("add-fotos"); } catch (e) { err.textContent = "Não consegui guardar as fotos agora."; }
+      }, { "data-f": "add-fotos" })] : h("p", { class: "dica" }, S.modo === "site" ? "O armazenamento de fotos está indisponível neste navegador." : "Só quem edita a revista envia fotos."),
+      err,
+      !pode ? h("p", { class: "dica" }, "Entre no claude.ai para guardar o registro.") : null,
+      h("div", { class: "ed-pe" },
+        h("div", null, h("button", { type: "submit", class: "btn pri", "data-f": "salvar", disabled: !pode }, "Salvar"), h("button", { type: "button", class: "btn", "data-f": "cancelar", onclick: fechar }, "Cancelar")),
+        novo ? null : h("button", { type: "button", class: "btn del" + (edit._apagar ? " conf" : ""), "data-f": "apagar", disabled: !pode,
+          onclick: () => { if (!edit._apagar) { edit._apagar = true; redesenhar("apagar"); return; } apagarIda(); } }, edit._apagar ? "Confirmar: apagar o registro" : "Apagar"))));
+    const alvo = fk && d.querySelector(`[data-f="${CSS.escape(fk)}"]`);
+    if (alvo) alvo.focus({ preventScroll: !!(ae && d.contains(ae)) });
+  }
+  function salvarIda(err) {
+    if (!edit || !S.podeMarcar) return;
+    const d = document.getElementById("dlg-ida");
+    const titulo = str(edit.titulo).trim(), data = str(edit.data).trim(), link = str(edit.link).trim();
+    const falha = (msg, k) => { err.textContent = msg; d.querySelector(`[data-f="${k}"]`)?.focus(); };
+    if (!titulo) return falha("Dê um nome para a ida.", "titulo");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) return falha("Falta a data.", "data");
+    if (link && !safeUrl(link)) return falha("O link precisa começar com https://", "link");
+    const agora = new Date().toISOString();
+    const id = edit.id || `fo-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    const { id: _sem, _apagar, ...resto } = edit;
+    const dados = JSON.parse(JSON.stringify({ ...resto, titulo, data, link, hora: str(resto.hora).trim(), local: str(resto.local).trim(), bairro: str(resto.bairro).trim(), com: str(resto.com).trim(), comentario: str(resto.comentario).trim(),
+      nota: Number(resto.nota) || 0, itens: arr(resto.itens).filter((i) => str(i.nome).trim()).map((i) => ({ nome: str(i.nome).trim(), viu: i.viu !== false, nota: i.viu === false ? 0 : Number(i.nota) || 0, obs: str(i.obs).trim() })),
+      criadoEm: resto.criadoEm || agora, origem: resto.origem || "faixa-oculta", atualizadoEm: agora }));
+    const del = { ...S.idasDel }; delete del[id];
+    podarLocais();
+    S.idasMod = { ...S.idasMod, [id]: dados }; S.idasDel = del;
+    if (dados.key && decisaoRadar(dados.key) !== "fui") setMarca(`radar:${dados.key}`, "fui");
+    persistirEstado();
+    if (!dados.key) editOp = `ida:${id}`;
+    fecharEditor();
+  }
+  function apagarIda() {
+    if (!edit || !edit.id || !S.podeMarcar) return;
+    const id = edit.id, mod = { ...S.idasMod };
+    delete mod[id];
+    S.idasMod = mod; S.idasDel = { ...S.idasDel, [id]: new Date().toISOString() };
+    if (edit.key && decisaoRadar(edit.key) === "fui") setMarca(`radar:${edit.key}`, null);
+    persistirEstado();
+    editOp = "nova";
+    fecharEditor();
+  }
+
+  // ---------- Diário das idas: lista, calendário, mapa, fotos e números ----------
+  // Coordenadas dos locais: documento `agenda/locais` { "<nome normalizado>": {lat, lng, endereco, fonte} }, mantido pela Faixa Oculta.
+  const normLocal = (t) => nrm(str(t).replace(/\([^)]*\)/g, "").split(",")[0]);
+  const ehFoto = (id) => /^[0-9a-f]{32}$/.test(str(id));
+  const fotosDe = (i) => arr(i && i.fotos).filter(ehFoto);
+  // Os arquivos ficam no dispositivo. Só os identificadores entram no diário.
+  const urlsLocais = new Map();
+  async function fotosLocais() {
+    const banco = await new Promise((resolve, reject) => {
+      const pedido = indexedDB.open("faixa-oculta-diario", 1);
+      pedido.onupgradeneeded = () => pedido.result.createObjectStore("fotos");
+      pedido.onsuccess = () => resolve(pedido.result);
+      pedido.onerror = () => reject(pedido.error);
+    });
+    function acessar(modo, executar) {
+      return new Promise((resolve, reject) => {
+        const tx = banco.transaction("fotos", modo);
+        const req = executar(tx.objectStore("fotos"));
+        tx.oncomplete = () => resolve(req.result);
+        tx.onabort = () => reject(tx.error);
+      });
+    }
+    const ids = new Set(Object.values(S.idasMod).flatMap(fotosDe));
+    await Promise.all([...ids].map(async id => {
+      const foto = await acessar("readonly", loja => loja.get(id));
+      if (foto) urlsLocais.set(id, URL.createObjectURL(foto));
+    }));
+    return {
+      async upload(foto) {
+        const id = crypto.randomUUID().replaceAll("-", "");
+        await acessar("readwrite", loja => loja.add(foto, id));
+        urlsLocais.set(id, URL.createObjectURL(foto));
+        return { id };
+      }
+    };
+  }
+  const fotoUrl = id => S.modo === "site" ? urlsLocais.get(id) : `/_blob/${id}`;
+  function buscaLocal(nome) {
+    const k = normLocal(nome), L = S.locais || {};
+    if (!k) return null;
+    let achada = L[k] ? k : null;
+    if (!achada) for (const key of Object.keys(L)) if ((k.startsWith(key + " ") || (k.length > 3 && key.startsWith(k + " "))) && (!achada || key.length > achada.length)) achada = key;
+    const v = achada && L[achada];
+    return v && Number.isFinite(Number(v.lat)) && Number.isFinite(Number(v.lng)) ? { chave: achada, lat: Number(v.lat), lng: Number(v.lng), endereco: str(v.endereco), fonte: str(v.fonte) } : null;
+  }
+  function coordDe(i) {
+    if (Number.isFinite(Number(i.lat)) && Number.isFinite(Number(i.lng)) && i.lat !== "" && i.lng !== "") return { chave: normLocal(i.local) || str(i.id), lat: Number(i.lat), lng: Number(i.lng), endereco: str(i.local), fonte: "registro da ida" };
+    return buscaLocal(i.local);
+  }
+  function nomesDeLocais() {
+    const s = new Set();
+    for (const e of arr(S.agenda && S.agenda.eventos)) for (const g of [e, ...arr(e.destaques), ...arr(e.dias), ...arr(e.sessoes)]) { const n = str(g.local).replace(/\([^)]*\)/g, "").split(",")[0].trim(); if (n && buscaLocal(n)) s.add(n); }
+    return [...s].sort((a, b) => a.localeCompare(b, "pt-BR")).slice(0, 80);
+  }
+  // ----- fotos (capability assets: só editores; o dono tem) -----
+  async function reduzirImagem(file) {
+    try {
+      const bmp = await createImageBitmap(file), max = 1800, sc = Math.min(1, max / Math.max(bmp.width, bmp.height));
+      if (sc === 1 && file.size < 1.5e6) return file;
+      const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(bmp.width * sc)); c.height = Math.max(1, Math.round(bmp.height * sc));
+      c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+      return await new Promise((r) => c.toBlob((b) => r(b || file), "image/jpeg", 0.85));
+    } catch (e) { return file; }
+  }
+  async function subirFotos(files) {
+    const ids = [];
+    for (const f of Array.from(files || [])) {
+      if (!/^image\//.test(f.type)) continue;
+      const r = await S.assets.upload(await reduzirImagem(f));
+      if (r && ehFoto(r.id)) ids.push(r.id);
+    }
+    return ids;
+  }
+  function seletorFotos(rot, aoEscolher, attrs) {
+    const inp = h("input", { type: "file", accept: "image/*", multiple: true, hidden: true, "aria-hidden": "true", tabindex: "-1" });
+    inp.addEventListener("change", () => { const fs = Array.from(inp.files || []); inp.value = ""; if (fs.length) aoEscolher(fs); });
+    return h("span", { class: "fo-fotobt" }, inp, h("button", { type: "button", class: "btn", ...(attrs || {}), onclick: () => inp.click() }, rot));
+  }
+  async function adicionarFotosIda(ida, files) {
+    if (!S.assets || !S.podeMarcar || !ida.id) return;
+    S.fotoMsg[ida.id] = "Preparando fotos…"; render();
+    try {
+      const novas = await subirFotos(files);
+      if (!novas.length) { S.fotoMsg[ida.id] = "Nenhuma imagem válida."; render(); return; }
+      const { id, _pend, ...base } = ida;
+      podarLocais();
+      S.idasMod = { ...S.idasMod, [id]: JSON.parse(JSON.stringify({ ...base, fotos: [...fotosDe(ida), ...novas], atualizadoEm: new Date().toISOString() })) };
+      const del = { ...S.idasDel }; delete del[id]; S.idasDel = del;
+      persistirEstado();
+      S.fotoMsg[ida.id] = `${novas.length} ${novas.length === 1 ? "foto guardada" : "fotos guardadas"}.`;
+    } catch (e) { S.fotoMsg[ida.id] = "Não consegui enviar agora (" + str(e && e.code || e && e.message || "erro") + ")."; }
+    render();
+  }
+  function tirarFotoIda(ida, idFoto) {
+    if (!S.podeMarcar || !ida.id) return;
+    const { id, _pend, ...base } = ida;
+    podarLocais();
+    S.idasMod = { ...S.idasMod, [id]: JSON.parse(JSON.stringify({ ...base, fotos: fotosDe(ida).filter((f) => f !== idFoto), atualizadoEm: new Date().toISOString() })) };
+    persistirEstado();
+  }
+  let fotoAberta = null;
+  function abrirFoto(ida, ix) {
+    const fs = fotosDe(ida), d = document.getElementById("dlg-foto");
+    if (!fs.length) return;
+    fotoAberta = { id: ida.id, ix: Math.max(0, Math.min(ix, fs.length - 1)) };
+    desenharFoto();
+    if (!d.open) d.showModal();
+  }
+  function desenharFoto() {
+    const d = document.getElementById("dlg-foto");
+    const ida = idasTodas().find((i) => i.id === (fotoAberta && fotoAberta.id));
+    if (!ida || !fotosDe(ida).length) { if (d.open) d.close(); return; }
+    const fs = fotosDe(ida), ix = Math.min(fotoAberta.ix, fs.length - 1);
+    d.replaceChildren(h("div", { class: "lt-box" },
+      h("div", { class: "lt-bar" }, h("span", { class: "mono" }, `Foto ${ix + 1} de ${fs.length}`), h("button", { class: "l-btn", type: "button", onclick: () => d.close() }, "Fechar ×")),
+      h("img", { class: "fo-grande", src: fotoUrl(fs[ix]), alt: `Foto de ${str(ida.titulo)}, ${fmtDataCurta(ida.data)}` }),
+      h("p", { class: "cred" }, [str(ida.titulo), fmtDataCurta(ida.data), str(ida.local)].filter(Boolean).join(" · ")),
+      h("div", { class: "acts" },
+        h("button", { class: "btn", type: "button", disabled: ix === 0, onclick: () => { fotoAberta.ix = ix - 1; desenharFoto(); } }, "← Anterior"),
+        h("button", { class: "btn", type: "button", disabled: ix >= fs.length - 1, onclick: () => { fotoAberta.ix = ix + 1; desenharFoto(); } }, "Próxima →"),
+        S.podeMarcar ? h("button", { class: "btn del", type: "button", onclick: () => { if (confirm("Tirar esta foto do registro? O arquivo continua guardado.")) { tirarFotoIda(ida, fs[ix]); } } }, "Tirar do registro") : null)));
+  }
+  function gradeFotos(ida, max) {
+    const fs = fotosDe(ida);
+    if (!fs.length) return null;
+    return h("div", { class: "fo-fotos" }, fs.slice(0, max || 99).map((f, ix) =>
+      h("button", { type: "button", class: "fo-foto", "aria-label": `Abrir foto ${ix + 1} de ${fs.length}`, onclick: () => abrirFoto(ida, ix) }, h("img", { src: fotoUrl(f), alt: "", loading: "lazy" }))),
+      max && fs.length > max ? h("button", { type: "button", class: "fo-foto mais", onclick: () => abrirFoto(ida, max) }, `+${fs.length - max}`) : null);
+  }
+  // ----- mapa (Leaflet 1.9.4 pela cdnjs; tiles do OpenStreetMap) -----
+  let leafP = null, mapaAtual = null;
+  function carregarLeaflet() {
+    if (window.L) return Promise.resolve(window.L);
+    if (leafP) return leafP;
+    leafP = new Promise((res, rej) => {
+      const css = document.createElement("link"); css.rel = "stylesheet"; css.href = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css"; document.head.append(css);
+      const s = document.createElement("script"); s.src = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js";
+      s.onload = () => (window.L ? res(window.L) : rej(new Error("leaflet"))); s.onerror = () => { leafP = null; rej(new Error("leaflet")); };
+      document.head.append(s);
+    });
+    return leafP;
+  }
+  const corTipo = (t) => (getComputedStyle(document.body).getPropertyValue(`--t-${TIPOS_AG[t] ? t : "outros"}`) || "#9A3B26").trim() || "#9A3B26";
+  async function montarMapa(pontos) {
+    const el = document.getElementById("diario-mapa"), aviso = document.getElementById("diario-mapa-aviso");
+    if (!el) return;
+    if (mapaAtual) { try { mapaAtual.remove(); } catch (e) {} mapaAtual = null; }
+    if (!pontos.length) { el.hidden = true; return; }
+    let L;
+    try { L = await carregarLeaflet(); } catch (e) { el.hidden = true; if (aviso) aviso.textContent = "Não consegui carregar o mapa nesta página. Os locais estão na lista abaixo, com link para o mapa."; return; }
+    const el2 = document.getElementById("diario-mapa");
+    if (el2 !== el || !el.isConnected) return;
+    const mapa = L.map(el, { scrollWheelZoom: false, worldCopyJump: true });
+    mapaAtual = mapa;
+    let ok = 0, falha = 0;
+    const camada = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' });
+    camada.on("tileload", () => { ok++; }); camada.on("tileerror", () => { falha++; });
+    camada.on("load", () => { if (!ok && falha && aviso) aviso.textContent = "O mapa de fundo não carregou nesta página (bloqueio de imagens externas). Os pontos e a lista abaixo continuam valendo; cada local tem link para o mapa."; });
+    camada.addTo(mapa);
+    const lim = [];
+    for (const p of pontos) {
+      const cont = h("div", { class: "fo-pop" }, h("b", null, p.nome), h("br"), p.idas.length === 1 ? "1 ida" : `${p.idas.length} idas`, h("br"), p.idas.slice(0, 4).map((i) => h("span", null, `${fmtDataCurta(i.data)} · ${str(i.titulo).slice(0, 48)}`, h("br"))));
+      L.circleMarker([p.lat, p.lng], { radius: 7 + Math.min(8, p.idas.length * 2), color: "#161412", weight: 2, fillColor: corTipo(p.idas[0].tipo), fillOpacity: .85 }).bindPopup(cont).addTo(mapa);
+      lim.push([p.lat, p.lng]);
+    }
+    if (lim.length === 1) mapa.setView(lim[0], 15); else mapa.fitBounds(lim, { padding: [30, 30], maxZoom: 15 });
+  }
+  function listaLocais(lista) {
+    const por = new Map(), sem = new Map();
+    for (const i of lista) {
+      const nome = str(i.local).split(",")[0].trim();
+      if (!nome) continue;
+      const c = coordDe(i);
+      if (c) { const g = por.get(c.chave) || { ...c, nome, idas: [] }; g.idas.push(i); por.set(c.chave, g); }
+      else { const g = sem.get(nome) || []; g.push(i); sem.set(nome, g); }
+    }
+    return { pontos: [...por.values()].sort((a, b) => b.idas.length - a.idas.length), sem };
+  }
+  const osmLink = (p) => `https://www.openstreetmap.org/?mlat=${p.lat}&mlon=${p.lng}#map=16/${p.lat}/${p.lng}`;
+  function vistaMapa(lista) {
+    const { pontos, sem } = listaLocais(lista);
+    setTimeout(() => montarMapa(pontos), 0);
+    return [
+      pontos.length ? h("div", { id: "diario-mapa", class: "fo-mapa", role: "region", "aria-label": "Mapa dos locais das idas" }) : null,
+      h("p", { class: "ob-nota", id: "diario-mapa-aviso", role: "status" }, pontos.length ? "" : "Nenhum local com coordenadas neste filtro."),
+      pontos.length ? h("ul", { class: "fo-locais" }, pontos.map((p) => h("li", null,
+        h("b", null, p.nome), h("span", null, ` · ${p.idas.length} ${p.idas.length === 1 ? "ida" : "idas"}`),
+        h("small", null, [p.endereco, /aprox/.test(p.fonte) ? "posição aproximada" : ""].filter(Boolean).join(" · ")),
+        h("a", { href: osmLink(p), target: "_blank", rel: "noopener" }, "Abrir no OpenStreetMap")))) : null,
+      sem.size ? h("div", { class: "fo-sem" }, h("h4", { class: "mono" }, "Sem coordenadas ainda"),
+        h("p", { class: "ob-nota" }, "A Faixa Oculta acrescenta o local ao mapa (documento agenda/locais) na próxima rodada que o conhecer."),
+        h("ul", { class: "fo-locais" }, [...sem.entries()].map(([n, is]) => h("li", null, h("b", null, n), h("span", null, ` · ${is.length} ${is.length === 1 ? "ida" : "idas"}`))))) : null,
+    ];
+  }
+  // ----- calendário mensal -----
+  function vistaCalendario(lista) {
+    const porDia = new Map();
+    for (const i of lista) { const d = str(i.data); if (d) (porDia.get(d) || porDia.set(d, []).get(d)).push(i); }
+    if (!S.diaMes) S.diaMes = (lista[0] && str(lista[0].data).slice(0, 7)) || isoHoje().slice(0, 7);
+    const [ano, mes] = S.diaMes.split("-").map(Number);
+    const mudar = (n) => { const d = new Date(ano, mes - 1 + n, 1); S.diaMes = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; S.diaSel = null; render(); };
+    const primeiro = new Date(ano, mes - 1, 1), nDias = new Date(ano, mes, 0).getDate(), hj = isoHoje();
+    const cel = [];
+    for (let k = 0; k < primeiro.getDay(); k++) cel.push(h("span", { class: "cal-vazio", "aria-hidden": "true" }));
+    for (let d = 1; d <= nDias; d++) {
+      const iso = `${ano}-${String(mes).padStart(2, "0")}-${String(d).padStart(2, "0")}`, is = porDia.get(iso) || [];
+      const rot = `${d} de ${MESES_L[mes - 1]}${is.length ? `: ${is.length} ${is.length === 1 ? "ida" : "idas"}` : ""}`;
+      if (!is.length) cel.push(h("span", { class: "cal-dia" + (iso === hj ? " hoje" : ""), "aria-label": rot }, String(d)));
+      else cel.push(h("button", { type: "button", class: "cal-dia tem" + (S.diaSel === iso ? " sel" : "") + (iso === hj ? " hoje" : ""), "aria-pressed": String(S.diaSel === iso), "aria-label": rot, "data-dia": iso,
+        onclick: () => { S.diaSel = S.diaSel === iso ? null : iso; render(); } }, String(d), h("span", { class: "cal-pts" }, is.slice(0, 4).map((i) => h("i", { style: `background:var(--t-${TIPOS_AG[i.tipo] ? i.tipo : "outros"})` })))));
+    }
+    const doMes = lista.filter((i) => str(i.data).startsWith(S.diaMes));
+    const sel = S.diaSel ? porDia.get(S.diaSel) || [] : [];
+    return [h("div", { class: "cal" },
+      h("div", { class: "cal-nav" },
+        h("button", { type: "button", class: "btn", "aria-label": "Mês anterior", onclick: () => mudar(-1) }, "←"),
+        h("h4", { class: "fo-mes", style: "border:0;margin:0", "aria-live": "polite" }, `${MESES_L[mes - 1]} ${ano}`),
+        h("button", { type: "button", class: "btn", "aria-label": "Próximo mês", onclick: () => mudar(1) }, "→"),
+        h("button", { type: "button", class: "btn", onclick: () => { S.diaMes = hj.slice(0, 7); S.diaSel = null; render(); } }, "Hoje")),
+      h("div", { class: "cal-grade", role: "group", "aria-label": `Calendário de ${MESES_L[mes - 1]} de ${ano}` }, DSEM.map((d) => h("span", { class: "cal-dow mono", "aria-hidden": "true" }, d)), cel),
+      h("p", { class: "ob-nota" }, `${doMes.length} ${doMes.length === 1 ? "ida" : "idas"} neste mês. Toque num dia marcado para ver.`)),
+      sel.length ? h("div", { class: "fomos" }, sel.map(cardIda)) : null];
+  }
+  // ----- números -----
+  function vistaNumeros(lista, todas, anoRot) {
+    if (!lista.length) return [h("p", { class: "vazio" }, "Sem idas neste filtro.")];
+    const porTipo = {}, casas = {}, porMes = Array(12).fill(0);
+    for (const i of lista) {
+      porTipo[i.tipo] = (porTipo[i.tipo] || 0) + 1;
+      const k = str(i.local).split(",")[0].trim(); if (k) casas[k] = (casas[k] || 0) + 1;
+      const m = Number(str(i.data).slice(5, 7)); if (m >= 1 && m <= 12) porMes[m - 1]++;
+    }
+    const itens = lista.flatMap((i) => arr(i.itens).filter((x) => x.viu !== false && x.nome).map((x) => ({ ...x, tipo: i.tipo })));
+    const nN = lista.map((i) => Number(i.nota) || 0).filter(Boolean), nI = itens.map((x) => Number(x.nota) || 0).filter(Boolean);
+    const med = (a) => (a.length ? (a.reduce((s, v) => s + v, 0) / a.length).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) : "–");
+    const maxT = Math.max(...Object.values(porTipo)), maxM = Math.max(1, ...porMes), topCasas = Object.entries(casas).sort((a, b) => b[1] - a[1]).slice(0, 8);
+    const fotos = lista.reduce((s, i) => s + fotosDe(i).length, 0);
+    const barra = (rot, n, max, cor) => h("li", null, h("span", null, rot), h("span", { class: "fo-barra", "aria-hidden": "true" }, h("i", { style: `width:${Math.round((n / max) * 100)}%;background:${cor}` })), h("b", null, String(n)));
+    return [h("div", { class: "fo-resumo" },
+      h("div", { class: "fo-tile big" }, h("b", null, String(lista.length)), h("span", null, `${lista.length === 1 ? "ida" : "idas"} ${anoRot}`)),
+      h("div", { class: "fo-tile" }, h("b", null, String(itens.length)), h("span", null, "itens vistos")),
+      h("div", { class: "fo-tile" }, h("b", null, med(nN)), h("span", null, "nota média das noites")),
+      h("div", { class: "fo-tile" }, h("b", null, med(nI)), h("span", null, "nota média dos itens")),
+      h("div", { class: "fo-tile" }, h("b", null, String(Object.keys(casas).length)), h("span", null, "casas diferentes")),
+      h("div", { class: "fo-tile" }, h("b", null, String(fotos)), h("span", null, "fotos"))),
+      h("div", { class: "fo-num-cols" },
+        h("div", null, h("h4", { class: "mono" }, "Por tipo"), h("ul", { class: "fo-barras" }, Object.entries(porTipo).sort((a, b) => b[1] - a[1]).map(([t, n]) => barra(TIPOS_AG[t] || "Outros", n, maxT, `var(--t-${TIPOS_AG[t] ? t : "outros"})`)))),
+        h("div", null, h("h4", { class: "mono" }, "Casas mais frequentadas"), h("ul", { class: "fo-barras" }, topCasas.map(([k, n]) => barra(k, n, topCasas[0][1], "var(--sec-f)")))),
+        h("div", null, h("h4", { class: "mono" }, "Por mês"), h("ul", { class: "fo-barras" }, porMes.map((n, k) => (n ? barra(MESES_L[k], n, maxM, "var(--sec-f)") : null)))))];
+  }
+  function vistaFotos(lista) {
+    const todas = lista.filter((i) => fotosDe(i).length);
+    if (!todas.length) return [h("p", { class: "vazio" }, "Nenhuma foto ainda. Use “Adicionar fotos” numa ida, na lista.")];
+    return todas.map((i) => h("section", { class: "fo-gal" }, h("h4", { class: "fo-mes" }, `${str(i.titulo)} · ${fmtDataCurta(i.data)}`), gradeFotos(i)));
+  }
+  const VISTAS_DIA = [["lista", "Lista"], ["calendario", "Calendário"], ["mapa", "Mapa"], ["fotos", "Fotos"], ["numeros", "Números"]];
+  function blocoDiario() {
+    if (!S.agenda) return [h("section", { class: "wrap secao" }, h("div", { class: "sec-head" }, h("span", { class: "num", "aria-hidden": "true" }, "0"), h("h3", null, "diário"), h("p", null, "O diário aparece aqui quando a agenda do Radar chegar.")))];
+    const todas = idasTodas();
+    const anos = [...new Set(todas.map((i) => str(i.data).slice(0, 4)).filter(Boolean))].sort().reverse();
+    const f = S.fIda;
+    if (f.ano !== "tudo" && !anos.includes(f.ano) && anos.length) f.ano = anos[0];
+    const doAno = todas.filter((i) => f.ano === "tudo" || str(i.data).startsWith(f.ano));
+    if (f.tipo !== "todos" && !doAno.some((i) => i.tipo === f.tipo)) f.tipo = "todos";
+    const lista = doAno.filter((i) => f.tipo === "todos" || i.tipo === f.tipo);
+    const chip = (on, txt, fn, tc) => h("button", { class: "chip" + (tc ? " ag-tc" : ""), type: "button", "aria-pressed": String(on), style: tc ? `--tc:var(--t-${tc});--tcl:var(--tl-${tc})` : null, onclick: () => { fn(); render(); } }, txt);
+    const tiposPres = [...new Set(doAno.map((i) => i.tipo))];
+    const vista = VISTAS_DIA.some((v) => v[0] === S.diaVista) ? S.diaVista : "lista";
+    let corpo;
+    if (vista === "lista") {
+      corpo = [];
+      let mes = "", grupo = null;
+      for (const i of lista) {
+        const dt = agD(i.data), m = dt ? `${MESES_L[dt.getMonth()]} ${dt.getFullYear()}` : "sem data";
+        if (m !== mes) { mes = m; corpo.push(h("h4", { class: "fo-mes" }, m)); grupo = h("div", { class: "fomos" }); corpo.push(grupo); }
+        grupo.append(cardIda(i));
+      }
+      if (!corpo.length) corpo = [h("p", { class: "vazio" }, todas.length ? "Nada neste filtro." : "Nada registrado ainda. Toque em “Fui” num evento da agenda, responda “Vocês foram?” quando aparecer, ou use “Registrar uma ida”.")];
+    } else if (vista === "calendario") corpo = vistaCalendario(lista);
+    else if (vista === "mapa") corpo = vistaMapa(lista);
+    else if (vista === "fotos") corpo = vistaFotos(lista);
+    else corpo = vistaNumeros(lista, todas, f.ano === "tudo" ? "desde o início" : `em ${f.ano}`);
+    const locaisN = new Set(lista.map((i) => coordDe(i)).filter(Boolean).map((c) => c.chave)).size;
+    return [h("section", { class: "wrap secao", id: "diario" },
+      h("div", { class: "sec-head" }, h("span", { class: "num", "aria-hidden": "true" }, String(todas.length)), h("h3", null, "diário"),
+        h("p", null, "Registre suas idas, dê notas e consulte o calendário e o mapa. Os registros ficam neste navegador.")),
+      h("div", { class: "fo-bar" }, h("div", { class: "fo-top" },
+        h("button", { type: "button", class: "btn pri", id: "ag-nova-ida", "data-ida-op": "nova", disabled: !S.podeMarcar, onclick: () => abrirEditor(idaEmBranco(), "nova") }, "Registrar uma ida"),
+        !S.podeMarcar ? h("span", { class: "dica mono", style: "color:var(--muted)" }, "Entre no claude.ai para registrar") : null),
+      h("div", { class: "fo-filtros" },
+        h("div", { class: "ag-frow" }, h("span", { class: "mono" }, "Ver"),
+          h("div", { class: "ag-filtros", role: "group", "aria-label": "Vista do diário" }, VISTAS_DIA.map(([k, t]) => chip(vista === k, k === "mapa" ? `${t} (${locaisN})` : t, () => { S.diaVista = k; })))),
+        todas.length ? h("div", { class: "ag-frow" }, h("span", { class: "mono" }, "Ano"),
+          h("div", { class: "ag-filtros", role: "group", "aria-label": "Ano" }, anos.map((a) => chip(f.ano === a, a, () => { f.ano = a; })), chip(f.ano === "tudo", "Tudo", () => { f.ano = "tudo"; }))) : null,
+        todas.length ? h("div", { class: "ag-frow" }, h("span", { class: "mono" }, "O quê"),
+          h("div", { class: "ag-filtros", role: "group", "aria-label": "Tipo de ida" }, chip(f.tipo === "todos", "Tudo", () => { f.tipo = "todos"; }),
+            Object.entries(TIPOS_AG).filter(([k]) => tiposPres.includes(k)).map(([k, t]) => chip(f.tipo === k, t, () => { f.tipo = k; }, k)))) : null)),
+      ...corpo)];
+  }
+  // ---------- Agenda: "Mandar um evento" (coleção agenda_pedidos; a rotina lê o link, cria o evento no radar e marca "feito") ----------
+  const hashLink = (u) => { let a = 2166136261, b = 5381; for (const ch of u) { const c = ch.charCodeAt(0); a = Math.imul(a ^ c, 16777619) >>> 0; b = (Math.imul(b, 33) ^ c) >>> 0; } return a.toString(16).padStart(8, "0") + b.toString(16).padStart(8, "0"); };
+  function normLinkPedido(u) {
+    try {
+      const x = new URL(str(u).trim());
+      if (x.protocol !== "https:") return null;
+      for (const k of [...x.searchParams.keys()]) if (/^(utm_|fbclid$|gclid$|igshid$)/i.test(k)) x.searchParams.delete(k);
+      return x.origin.toLowerCase() + x.pathname.replace(/\/+$/, "") + x.search;
+    } catch (e) { return null; }
+  }
+  async function enviarPedidoEvento() {
+    const f = S.pedForm;
+    if (!S.db || S.pedBusy) return;
+    const url = str(f.url).trim(), norm = normLinkPedido(url);
+    if (!url || !norm || url.length > 1500) { S.pedMsg = "Cole um link que comece com https://"; render(); document.getElementById("ped-url")?.focus(); return; }
+    S.pedBusy = true; S.pedMsg = "Enviando…"; render();
+    try {
+      const id = `ap-${hashLink(norm)}`, ref = S.db.doc(`agenda_pedidos/${id}`);
+      if ((await ref.get()).exists) { S.pedMsg = "Este link já foi enviado; veja o estado na lista abaixo."; }
+      else {
+        const doc = { url, estado: "pedido", pedido_em: new Date().toISOString() };
+        if (/^\d{4}-\d{2}-\d{2}$/.test(str(f.data))) doc.data_sugerida = f.data;
+        if (str(f.comentario).trim()) doc.comentario = str(f.comentario).trim().slice(0, 500);
+        await ref.set(doc);
+        S.pedForm = { url: "", data: "", comentario: "" };
+        S.pedMsg = "Enviado. A Faixa Oculta lê o link e põe o evento na agenda após a pesquisa da rodada diária.";
+        
+      }
+    } catch (e) { S.pedMsg = "Não consegui enviar agora. Tente de novo em instantes."; }
+    S.pedBusy = false; render();
+  }
+  const ROT_PED = { pedido: "em processamento", feito: "feito", "nao-deu": "não deu" };
+  function verNaAgenda(evId) {
+    const ev = arr(S.agenda && S.agenda.eventos).find((e) => e.id === evId);
+    S.agQ = ev ? str(ev.titulo) : str(evId); S.agDispOpen = false; render();
+    document.getElementById("ag-q")?.scrollIntoView({ block: "center" });
+  }
+  function blocoPedidoEvento() {
+    if (!S.db) return null;
+    const f = S.pedForm, lig = (el, k) => { el.addEventListener("input", () => { f[k] = el.value; }); return el; };
+    const iU = lig(h("input", { id: "ped-url", type: "url", inputmode: "url", required: "", placeholder: "https://…", autocomplete: "off", value: f.url }), "url");
+    const iD = lig(h("input", { id: "ped-data", type: "date", value: f.data }), "data");
+    const iC = lig(h("input", { id: "ped-com", type: "text", maxlength: "500", placeholder: "fui convidado, quero ir…", value: f.comentario }), "comentario");
+    const pedidos = arr(S.agPedidos).slice().sort((a, b) => str(b.pedido_em).localeCompare(str(a.pedido_em))).slice(0, 12);
+    return h("div", { class: "ag-pedir", id: "ag-pedir" },
+      h("h3", null, "mandar um evento"),
+      h("p", null, "Cole o link de um show, filme, exposição ou peça. A Faixa Oculta lê a página, acha data e local e põe o evento na agenda."),
+      h("form", { class: "es-form", onsubmit: (e) => { e.preventDefault(); enviarPedidoEvento(); } },
+        campoEs("Link (https)", iU), campoEs("Data (opcional)", iD), campoEs("Comentário (opcional)", iC),
+        h("div", { class: "acts", style: "grid-column:1/-1" }, h("button", { class: "btn pri", type: "submit", disabled: S.pedBusy ? "" : null }, "Mandar"), h("span", { class: "ob-nota", role: "status" }, S.pedMsg))),
+      pedidos.length ? h("ul", { class: "ped-lista", "aria-label": "Eventos mandados" }, pedidos.map((p) => {
+        const est = ROT_PED[p.estado] ? p.estado : "pedido";
+        let host = str(p.url); try { const x = new URL(p.url); host = x.hostname.replace(/^www\./, "") + (x.pathname.length > 1 ? x.pathname.slice(0, 40) : ""); } catch (e) {}
+        return h("li", { class: "ped-" + est },
+          h("span", { class: "pill" }, ROT_PED[est]),
+          safeUrl(p.url) ? h("a", { href: safeUrl(p.url), target: "_blank", rel: "noopener" }, host) : h("span", null, host),
+          p.comentario ? h("small", null, str(p.comentario)) : null,
+          est === "feito" ? h("small", null, p.evento_id ? h("button", { type: "button", class: "ag-tog", onclick: () => verNaAgenda(str(p.evento_id)) }, "Ver o cartão na agenda") : "No radar.", p.fonte_usada ? ` · fonte: ${str(p.fonte_usada)}` : "") : null,
+          est === "nao-deu" ? h("small", null, `Motivo: ${str(p.motivo) || "não informado"}`) : null);
+      })) : null);
+  }
+  function cardIda(i) {
+    const tipo = TIPOS_AG[i.tipo] ? i.tipo : "outros", dt = agD(i.data), nota = Number(i.nota) || 0;
+    return h("article", { class: "ida", style: `--tc:var(--t-${tipo});--tcl:var(--tl-${tipo})` },
+      h("div", { class: "dia" }, h("b", null, dt ? String(dt.getDate()) : "?"), h("span", null, dt ? DSEM[dt.getDay()] : "")),
+      h("div", { class: "ida-c" },
+        h("h4", null, str(i.titulo || i.evento), i._pend ? tagSinc() : null),
+        h("p", { class: "cred" }, [i.evento && i.evento !== i.titulo ? i.evento : null, [i.local, i.bairro].map(str).filter(Boolean).join(", "), i.hora, TIPOS_AG[tipo]].map(str).filter(Boolean).join(" · ")),
+        nota ? h("p", { class: "cred" }, "A noite ", estrelasTxt(nota)) : null,
+        arr(i.itens).length ? h("ul", null, arr(i.itens).map((x) => h("li", { class: x.viu === false ? "nv" : "" }, h("b", null, str(x.nome)),
+          x.viu === false ? h("span", { class: "tag" }, "perdemos") : estrelasTxt(Number(x.nota) || 0),
+          x.obs ? h("span", { class: "ob" }, str(x.obs)) : null, x.viu === false ? null : linkRevista(x.nome)))) : null,
+        i.com ? h("p", { class: "cred" }, `Com ${str(i.com).replace(/^com\s+/i, "")}`) : null,
+        i.comentario ? h("p", { class: "com" }, str(i.comentario)) : null,
+        gradeFotos(i, 6),
+        h("div", { class: "acts" }, safeUrl(i.link) ? h("a", { href: safeUrl(i.link), target: "_blank", rel: "noopener" }, "Link") : null,
+          S.assets && S.podeMarcar ? seletorFotos("Adicionar fotos", (fs) => adicionarFotosIda(i, fs), { "data-ida-fotos": i.id }) : null,
+          h("button", { type: "button", class: "btn", "data-ida-op": `ida:${i.id}`, onclick: () => abrirEditor(i, `ida:${i.id}`) }, "Ver e editar")),
+        S.fotoMsg[i.id] ? h("p", { class: "ob-nota", role: "status" }, S.fotoMsg[i.id]) : null));
+  }
+
+  // "O que o radar entende dos seus gostos": the radar's profile, its sources and the owner's notes.
+  function notasTodas() {
+    const radar = arr(S.agenda && S.agenda.notas).filter((n) => n && str(n.texto).trim());
+    const ids = new Set(radar.map((n) => n.id));
+    const locais = arr(S.notasNovas).filter((n) => n && n.id && !ids.has(n.id)).map((n) => ({ ...n, _pend: true }));
+    return [...locais, ...radar].sort((a, b) => str(b.em).localeCompare(str(a.em)));
+  }
+  function salvarNotaGosto() {
+    const ta = document.getElementById("ag-nova-nota");
+    const txt = str(ta && ta.value).trim();
+    if (!txt) { S.notaMsg = "Escreva a anotação antes de salvar."; render(); ta?.focus(); return; }
+    if (!S.podeMarcar) return;
+    S.notasNovas = [...arr(S.notasNovas), { id: `fo-n-${Date.now().toString(36)}`, texto: txt, em: new Date().toISOString() }];
+    podarLocais();
+    persistirEstado();
+    delete S.agRasc.__nota;
+    S.notaMsg = "Anotação salva neste navegador.";
+    render();
+    document.getElementById("ag-nova-nota")?.focus({ preventScroll: true });
+  }
+  function blocoGosto(ag) {
+    const p = ag.perfil || null, lista = (v) => (Array.isArray(v) ? v.map(str).filter(Boolean) : str(v) ? [str(v)] : []);
+    const campos = [["Música", "musica"], ["Cinema", "cinema"], ["Artes visuais", "artes"], ["Teatro", "teatro"], ["Livros", "livros"], ["Prioridade geográfica", "geografia"], ["Evitar", "evitar"]]
+      .map(([rot, k]) => [rot, lista(p && p[k])]).filter(([, v]) => v.length);
+    const fontes = arr(p && p.fontes).filter((f) => f && f.nome);
+    const notas = notasTodas();
+    const ta = h("textarea", { id: "ag-nova-nota", rows: "3", placeholder: "Ex.: menos stand-up; quero jazz instrumental; Niterói conta como perto", disabled: !S.podeMarcar,
+      oninput: (e) => { S.agRasc.__nota = e.target.value; if (S.notaMsg) { S.notaMsg = ""; const m = document.getElementById("ag-nota-msg"); if (m) m.textContent = ""; } } });
+    ta.value = S.agRasc.__nota || "";
+    return h("section", { class: "ag-gosto", id: "ag-gosto" }, h("div", { class: "wrap" },
+      h("div", { class: "sec-head" }, h("span", { class: "num", "aria-hidden": "true" }, "◆"), h("h3", null, "seus gostos"),
+        h("p", null, "Anote aqui suas preferências para os próximos programas.")),
+      campos.length ? h("div", { class: "gosto-grid" }, campos.map(([rot, v]) => h("div", { class: "cluster" }, h("b", null, rot),
+        v.length > 1 ? h("ul", null, v.map((x) => h("li", null, x))) : h("p", null, v[0]))))
+        : null,
+      p && p.atualizadoEm ? h("p", { class: "fonte-nota mono" }, `Perfil atualizado pelo radar em ${new Date(p.atualizadoEm).toLocaleDateString("pt-BR")}.`) : null,
+      h("div", { class: "gosto-cols" },
+        h("div", { class: "gosto-add" },
+          h("h4", null, h("label", { for: "ag-nova-nota" }, "Corrigir ou acrescentar um gosto")),
+          ta,
+          h("button", { type: "button", class: "btn pri", disabled: !S.podeMarcar, onclick: salvarNotaGosto }, "Salvar anotação"),
+          h("p", { class: "ag-salvo", id: "ag-nota-msg", role: "status" }, S.podeMarcar ? S.notaMsg : "Entre no claude.ai para guardar anotações."),
+          notas.length ? h("ul", { class: "gosto-notas", "aria-label": "Suas anotações" }, notas.map((n) => h("li", null,
+            h("time", { datetime: str(n.em) }, n.em ? new Date(n.em).toLocaleDateString("pt-BR") : "", n._pend ? tagSinc() : null), str(n.texto)))) : null),
+        h("div", null,
+          h("h4", null, "Fontes que alimentam o gosto"),
+          fontes.length ? h("div", { class: "gosto-fontes" }, fontes.map((f) => h("div", null, h("b", null, str(f.nome)), f.status ? h("span", { class: "st" }, str(f.status)) : null, f.uso ? h("p", null, str(f.uso)) : null)))
+            : h("p", { class: "vazio" }, "Nenhuma fonte listada pelo radar ainda.")))));
+  }
+
+  // ---------- Arquivo: every album, film and book ever published, searchable ----------
+  function indiceArquivo() {
+    const out = [];
+    for (const ed of S.edicoes) for (const e of entradas(ed)) out.push({ ...e, rev: "música", ed: `Nº ${str(ed.numero)} · ${str(ed.mes)}`, t1: str(e.a.album), t2: str(e.a.exibir_artista || e.a.artista), cap: e.a });
+    for (const cfg of Object.values(REVISTAS)) for (const ed of S[cfg.ed]) for (const e of entradasRevista(cfg, ed))
+      out.push({ ...e, rev: cfg.nome, ed: `Nº ${str(ed.numero)} · ${str(ed.mes)}`, t1: str(e.a.titulo), t2: [e.a.autor, e.a.ano].map(str).filter(Boolean).join(", "), cap: { capa: e.a.capa, album: e.a.titulo, artista: e.a.autor, _tipo: e.a.tipo } });
+    for (const x of out) x.busca = nrm([x.t1, x.t2, x.a.titulo_original, x.a.genero, arr(x.a.generos).join(" "), x.a.pais, x.a.onde, x.ctx, x.ed, x.rev, arr(x.a.resenha).join(" "), x.a.linha_fina].map(str).join(" "));
+    return out;
+  }
+  // Special edition: the year's best, built from critics' lists (collection "melhores", one doc per year).
+  // Melhores do ano: a obra de música usa os mesmos campos das edições mensais (youtube_list, spotify_id, spotify_url).
+  const discoMelhores = (o) => ({ artista: o.autor, album: o.titulo, titulo: o.titulo, capa: o.capa, youtube_list: o.youtube_list, spotify_id: o.spotify_id, spotify_url: o.spotify_url });
+  function linksMelhores(o) {
+    const a = discoMelhores(o);
+    const q = encodeURIComponent(`${str(a.artista)} ${str(a.album)}`.trim());
+    return h("div", { class: "links" },
+      h("a", { href: ytLista(a) ? `https://music.youtube.com/playlist?list=${ytLista(a)}` : `https://music.youtube.com/search?q=${q}`, target: "_blank", rel: "noopener" }, "YT Music"),
+      h("a", { href: safeUrl(a.spotify_url) || `https://open.spotify.com/search/${q}`, target: "_blank", rel: "noopener" }, "Spotify"));
+  }
+  // Obras dos Melhores: as das edições (areas[].obras) e as do consenso ampliado, que ficam em documentos auxiliares (tipo_doc "obras").
+  function todasMh() {
+    const out = [];
+    for (const e of arr(S.melhores)) {
+      if (e.tipo_doc) { if (e.tipo_doc === "obras") for (const [id, x] of Object.entries(e.areas || {})) for (const o of arr(x && x.obras)) out.push([e, { id }, o]); continue; }
+      for (const a of arr(e.areas)) for (const o of arr(a.obras)) out.push([e, a, o]);
+    }
+    return out;
+  }
+  // Painel por obra dos Melhores do ano: notas da crítica, resenhas resumidas (mesmos campos das leituras dos
+  // mensais: fonte, autor, titulo, data, nota, resumo, citacao, url) e matérias para se aprofundar (como `aprofundar` das semanas).
+  function painelObra(o, opts) {
+    const p = o && o.painel;
+    if (!p) return null;
+    const notas = arr(p.notas), resenhas = arr(p.resenhas), mais = arr(p.aprofundar);
+    const sobre = str(p.sobre).trim();
+    if (!notas.length && !resenhas.length && !mais.length && !sobre) return null;
+    const cont = [notas.length ? `${notas.length} ${notas.length === 1 ? "nota" : "notas"}` : "", resenhas.length ? `${resenhas.length} ${resenhas.length === 1 ? "resenha" : "resenhas"}` : "", mais.length ? `${mais.length} ${mais.length === 1 ? "matéria" : "matérias"}` : ""].filter(Boolean).join(" · ");
+    if (opts && opts.pagina) return h("section", { class: "mh-painel" }, h("h3", null, "A crítica"),
+      sobre ? h("p", { class: "es-sobre" }, sobre) : null,
+      notas.length ? [h("h5", null, "Notas da crítica"), h("ul", { class: "mh-notas" }, notas.map((n) => h("li", null,
+        linkExt(n.url, str(n.fonte)), h("span", { class: "lt-nota" }, str(n.nota)), n.via ? h("small", null, `via ${str(n.via)}`) : null)))] : null,
+      resenhas.length ? [h("h5", null, "O que a crítica disse"), h("div", { class: "lc-grid" }, resenhas.map((r) => h("article", { class: "lc" }, ...corpoLeitura({ ...r, resumo: Array.isArray(r.resumo) ? r.resumo : [r.resumo] }, true))))] : null,
+      !notas.length && !resenhas.length && !sobre ? h("p", { class: "vazio" }, "Ainda sem notas nem resenhas.") : null,
+      h("p", { class: "mh-met" }, "Resumos da Faixa Oculta, em paráfrase, com o link para cada texto original."));
+    return h("details", { class: "mh-painel", open: sobre && !notas.length && !resenhas.length ? "" : null }, h("summary", null, `Crítica e aprofundamento${cont ? " · " + cont : ""}`),
+      sobre ? [h("h5", null, "Sobre"), h("p", { class: "es-sobre" }, sobre)] : null,
+      notas.length ? [h("h5", null, "Notas da crítica"), h("ul", { class: "mh-notas" }, notas.map((n) => h("li", null,
+        linkExt(n.url, str(n.fonte)), h("span", { class: "lt-nota" }, str(n.nota)), n.via ? h("small", null, `via ${str(n.via)}`) : null)))] : null,
+      resenhas.length ? [h("h5", null, "O que a crítica disse"), h("div", { class: "lc-grid" }, resenhas.map((r) => h("article", { class: "lc" }, ...corpoLeitura({ ...r, resumo: Array.isArray(r.resumo) ? r.resumo : [r.resumo] }, true))))] : null,
+      mais.length ? [h("h5", null, "Para se aprofundar"), h("ul", { class: "estante" }, mais.map((a) => h("li", null,
+        h("span", { class: "tp" }, str(a.tipo)), linkExt(a.url, str(a.titulo)),
+        h("small", null, [str(a.fonte), str(a.autor), a.data ? fmtDataCurta(a.data) : ""].filter(Boolean).join(" · ")))))] : null,
+      h("p", { class: "mh-met" }, "Resumos da Faixa Oculta, em paráfrase, com o link para cada texto original."));
+  }
+  // ---------- Página da obra, criada sob demanda (coleção "obras", um documento por obra; id = chave normalizada) ----------
+  
+  
+  const idObra = (chave) => str(chave).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9_\-.~:@+]+/g, "-").replace(/^[.\-]+|-+$/g, "").slice(0, 200);
+  const docObra = (id) => arr(S.obras).find((d) => d._id === id) || null;
+  async function pedirObra(o, areaId) {
+    const id = idObra(o.chave);
+    if (!id || !S.db || S.obraBusy[id]) return;
+    S.obraBusy[id] = true; S.obraMsg[id] = "Encomendando…"; render();
+    try {
+      const ref = S.db.doc(`obras/${id}`);
+      const atual = await ref.get();
+      if (!atual.exists) await ref.set({ estado: "pedido", chave: str(o.chave), area: str(areaId), titulo: str(o.titulo), autor: str(o.autor), pedido_em: new Date().toISOString() });
+      S.obraMsg[id] = "Página encomendada; entrou na fila de pesquisa.";
+      render();
+    } catch (e) {
+      S.obraMsg[id] = "Não consegui registrar o pedido agora. Tente de novo em instantes.";
+    }
+    S.obraBusy[id] = false; render();
+  }
+  function botaoPaginaObra(o, areaId) {
+    const id = idObra(o.chave);
+    if (!id) return null;
+    const d = docObra(id), msg = S.obraMsg[id];
+    if (d && d.estado === "pronta") return h("a", { class: "ob-bt", href: `#obra/${encodeURIComponent(id)}` }, "Página da obra");
+    if (d || (msg && !S.obraBusy[id] && /encomendada/.test(msg))) return h("span", { class: "ob-nota" }, msg && /encomendada/.test(msg) ? msg : "Página em preparo");
+    if (!S.db) return null;
+    return h("span", { class: "ob-pedir" },
+      h("button", { class: "ob-bt", type: "button", disabled: S.obraBusy[id] ? "" : null, onclick: () => pedirObra(o, areaId) }, "Página da obra"),
+      msg ? h("span", { class: "ob-nota" }, " " + msg) : null);
+  }
+  function blocoObra() {
+    const id = S.obraAberta;
+    const voltar = h("button", { class: "ob-bt", type: "button", onclick: () => { location.hash = "melhores"; } }, "← Melhores do ano");
+    if (!S.loaded.obras) return [h("section", { class: "wrap ob-pg" }, voltar, estado("abrindo a página", "A página da obra aparece aqui assim que o arquivo responder."))];
+    const d = docObra(id);
+    if (!d || d.estado !== "pronta") return [h("section", { class: "wrap ob-pg" }, voltar,
+      h("h2", null, d ? str(d.titulo) : "página não encontrada"),
+      h("p", { class: "quem" }, d ? "Página em preparo. Volte em alguns minutos." : "Esta obra ainda não tem página. Peça pelo botão “Página da obra” na lista."))];
+    const c = d.conteudo && typeof d.conteudo === "object" ? d.conteudo : {};
+    const obra = (todasMh().find(([, , o]) => idObra(o.chave) === id) || [])[2];
+    return [h("article", { class: "wrap ob-pg" }, voltar,
+      h("div", { class: "kicker mono", style: "margin-top:16px" }, `${str(d.area)} · página atualizada em ${fmtDataCurta(d.atualizado)}`),
+      h("h2", null, str(d.titulo)),
+      h("p", { class: "quem" }, [d.autor, obra && obra.ano, obra && obra.pais].map(str).filter(Boolean).join(" · ")),
+      obra ? h("div", { class: "ob-capa" }, capaObra(obra)) : null,
+      c.linha_fina ? h("p", { class: "lede" }, str(c.linha_fina)) : null,
+      arr(c.secoes).map((sc) => h("section", null,
+        h("h3", null, str(sc.titulo)),
+        arr(sc.texto).map((p) => h("p", null, str(p))),
+        arr(sc.links).length ? h("ul", null, arr(sc.links).map((l) => h("li", null, linkExt(l.url, str(l.titulo)), l.fonte ? h("small", { class: "mh-met" }, ` · ${str(l.fonte)}`) : null))) : null)),
+      h("p", { class: "mh-met" }, "Página criada sob demanda pela Faixa Oculta, com fontes lidas; links para os textos originais."))];
+  }
+  // Canções do ano: lista de canções (ex.: Paste), à parte do ranking de discos. Mesmos links dos discos: busca no YouTube Music e faixa conferida no Spotify.
+  // ---------- Estante: o que já foi visto, lido e ouvido (coleção "consumidos", um documento por item) ----------
+  // Campos do Fabio: tipo, titulo, autor, ano, consumido_em, comentario, nota. A rotina só preenche painel, capa, estado e atualizado.
+  const TIPOS_CONS = [["filme", "Filmes", "vi"], ["serie", "Séries", "vi"], ["anime", "Anime", "vi"], ["livro", "Livros", "li"], ["quadrinhos", "Quadrinhos", "li"], ["album", "Discos", "ouvi"], ["outro", "Outros", "vi"]];
+  const hojeISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+  const normTxt = (s) => str(s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+  const temPainel = (p) => !!(p && typeof p === "object" && (arr(p.notas).length || arr(p.resenhas).length || arr(p.aprofundar).length || str(p.sobre).trim()));
+  // Item de fora: o que o Fabio escreveu (pedido_texto, tipo, nota...) fica separado do que a rotina identificou (identificado, candidatos).
+  const identDe = (d) => (d && d.identificado && typeof d.identificado === "object") ? d.identificado : {};
+  const tipoDe = (d) => { const t = str(d.tipo) || str(identDe(d).tipo); return TIPOS_CONS.some((x) => x[0] === t) ? t : "outro"; };
+  const tituloDe = (d) => str(identDe(d).titulo) || str(d.titulo) || str(d.pedido_texto);
+  const autorDe = (d) => str(identDe(d).autor) || str(d.autor);
+  const anoCons = (d) => str(identDe(d).ano) || str(d.ano);
+  const anoDe = (v) => { const m = /^(\d{4})/.exec(str(v)); return m ? Number(m[1]) : null; };
+  function tipoCons(t, secao) {
+    t = str(t); secao = str(secao);
+    if (/^anime/.test(secao)) return "anime";
+    if (t === "quadrinhos" || /^quadrinhos/.test(secao)) return "quadrinhos";
+    if (t === "serie") return "serie";
+    if (t === "filme" || t === "documentario") return "filme";
+    if (t === "livro" || t === "ficcao" || t === "contos" || t === "nao_ficcao") return "livro";
+    return "outro";
+  }
+  let idxCons = null, idxPainel = null;
+  // Chave da marca ou do cartão -> dados do item da revista (nunca nada digitado: só o que a edição já traz).
+  function indiceCons() {
+    if (idxCons) return idxCons;
+    const m = new Map();
+    const poe = (k, o) => { if (k && !m.has(k)) m.set(k, o); };
+    for (const it of arr(S.itens)) poe(it._id, { tipo: "album", titulo: str(it.album), autor: str(it.exibir_artista || it.artista), ano: anoDe(it.data || it.ano), capa: it.capa, ref: `itens/${it._id}` });
+    for (const g of arr(S.guias)) arr(g.albuns).forEach((a, i) => { const k = `${g._id}~${i}`; poe(k, { tipo: "album", titulo: str(a.album), autor: str(a.exibir_artista || a.artista), ano: anoDe(a.ano), capa: a.capa, ref: `guias/${k}` }); });
+    for (const c of arr(S.cultura)) poe(c._id, { tipo: tipoCons(c.tipo, c.secao), titulo: str(c.titulo), autor: str(c.autor), ano: anoDe(c.ano), capa: c.capa, ref: `cultura/${c._id}` });
+    for (const cfg of Object.values(REVISTAS)) {
+      for (const it of arr(S[cfg.it])) poe(it._id, { tipo: tipoCons(it.tipo, it.secao), titulo: str(it.titulo), autor: str(it.autor), ano: anoDe(it.ano), capa: it.capa, ref: `${cfg.it}/${it._id}` });
+      for (const g of arr(S[cfg.gu])) arr(g[cfg.lista]).forEach((o, i) => { const k = `${g._id}~${i}`; poe(k, { tipo: tipoCons(o.tipo), titulo: str(o.titulo), autor: str(o.autor), ano: anoDe(o.ano), capa: o.capa, ref: `${cfg.gu}/${k}` }); });
+    }
+    for (const [e, a, o] of todasMh()) {
+      const t = a.id === "musica" ? "album" : tipoCons(o.tipo) !== "outro" ? tipoCons(o.tipo) : a.id === "cinema" ? "filme" : "livro";
+      poe(`melhores:${o.chave}`, { tipo: t, titulo: str(o.titulo), autor: str(o.autor), ano: anoDe(o.ano), capa: o.capa, painel: o.painel, ref: `melhores/${e._id}#${str(o.chave)}` });
+    }
+    idxCons = m; idxPainel = null;
+    return m;
+  }
+  // Item de edição que também é obra dos Melhores já tem painel: reaproveita.
+  function painelExistente(info) {
+    if (temPainel(info.painel)) return info.painel;
+    if (!idxPainel) {
+      idxPainel = new Map();
+      for (const [, , o] of todasMh()) if (temPainel(o.painel)) idxPainel.set(`${normTxt(o.titulo)}|${normTxt(o.autor)}`, o.painel);
+    }
+    return idxPainel.get(`${normTxt(info.titulo)}|${normTxt(info.autor)}`) || null;
+  }
+  const docCons = (id) => arr(S.consumidos).find((d) => d._id === id) || null;
+  const MSG_PEDIDO = "Painel encomendado; entrou na fila de pesquisa.";
+  // Grava consumidos/<id> a partir de um item da revista. Não duplica: se o documento existe, não mexe.
+  async function jaConsumi(key, quando) {
+    const info = indiceCons().get(str(key));
+    const id = idObra(key);
+    if (!info || !id || !S.db || S.cBusy[id]) return;
+    S.cBusy[id] = true; S.cMsg[id] = "Guardando na estante…"; render();
+    try {
+      const ref = S.db.doc(`consumidos/${id}`);
+      const atual = await ref.get();
+      if (atual.exists) { S.cMsg[id] = "Já está na estante."; }
+      else {
+        const painel = painelExistente(info);
+        const doc = { tipo: info.tipo, titulo: info.titulo, autor: info.autor, origem: "revista", ref: info.ref, consumido_em: /^\d{4}-\d{2}-\d{2}$/.test(str(quando)) ? quando : hojeISO(), estado: painel ? "pronto" : "pedido", criado_em: new Date().toISOString() };
+        if (info.ano) doc.ano = info.ano;
+        if (safeUrl(info.capa)) doc.capa = info.capa;
+        if (painel) { doc.painel = JSON.parse(JSON.stringify(painel)); doc.atualizado = hojeISO(); } else doc.pedido_em = doc.criado_em;
+        await ref.set(doc);
+        S.cMsg[id] = painel ? "Na estante, com o painel." : MSG_PEDIDO;
+      }
+    } catch (e) { S.cMsg[id] = "Não consegui guardar agora. Tente de novo em instantes."; }
+    S.cBusy[id] = false; render();
+  }
+  // Botão "Já vi / Já li / Já ouvi" ao lado das marcas de cada item das edições (só no artefato, onde há banco).
+  function botaoConsumido(key, rot) {
+    if (!S.db || !S.loaded.consumidos) return null;
+    const info = indiceCons().get(str(key));
+    if (!info) return null;
+    const id = idObra(key);
+    if (!id) return null;
+    if (docCons(id)) return h("button", { class: "mk", type: "button", "aria-pressed": "true", title: "Ver na estante", onclick: () => trocarAba("estante") }, "Na estante");
+    const verbo = str(rot && rot[1]).toLowerCase() || (TIPOS_CONS.find((t) => t[0] === info.tipo) || [])[2] || "vi";
+    return h("span", { class: "es-ja" },
+      h("button", { class: "mk", type: "button", "data-k": "ja", disabled: S.cBusy[id] ? "" : null, title: "Guardar na estante, com o painel da crítica", onclick: () => jaConsumi(key) }, `Já ${verbo}`),
+      S.cMsg[id] ? h("span", { class: "ob-nota" }, S.cMsg[id]) : null);
+  }
+  async function pedirPainelConsumido(id) {
+    if (!S.db || S.cBusy[id]) return;
+    S.cBusy[id] = true; S.cMsg[id] = "Encomendando…"; render();
+    try {
+      const ref = S.db.doc(`consumidos/${id}`);
+      const a = await ref.get();
+      if (a.exists && a.data().estado !== "pronto") {
+        if (a.data().estado !== "pedido") await ref.update({ estado: "pedido", pedido_em: new Date().toISOString() });
+        S.cMsg[id] = MSG_PEDIDO;
+        render();
+        
+      }
+    } catch (e) { S.cMsg[id] = "Não consegui registrar o pedido agora. Tente de novo em instantes."; }
+    S.cBusy[id] = false; render();
+  }
+  function atualizarEstanteLocal() {
+    if (S.modo !== "site") return;
+    const publicados = S.consumidos.filter(d => !d.chaveLocal);
+    S.consumidos = publicados;
+    for (const { k, info, quando } of marcasSemDoc()) {
+      S.consumidos.push({
+        ...info, consumido_em: quando, ...S.detalhesLocais[k],
+        _id: idObra(k), chaveLocal: k, origem: "revista", estado: "pronto",
+        painel: painelExistente(info)
+      });
+    }
+  }
+
+  async function salvarConsumido(d, campos) {
+    if (d.chaveLocal) {
+      const registros = { ...S.detalhesLocais, [d.chaveLocal]: campos };
+      try {
+        localStorage.setItem("fo-estante-detalhes", JSON.stringify(registros));
+        S.detalhesLocais = registros;
+        sincronizarLocal();
+        S.cMsg[d._id] = "Alterações salvas.";
+      } catch { S.cMsg[d._id] = "Sem espaço para salvar as alterações."; }
+      render();
+      return;
+    }
+    const id = d._id;
+    if (!S.db || S.cBusy[id]) return;
+    S.cBusy[id] = true; S.cMsg[id] = "Salvando…"; render();
+    try {
+      const ref = S.db.doc(`consumidos/${id}`);
+      const a = await ref.get();
+      if (a.exists) {
+        const novo = { ...a.data() };
+        for (const [k, v] of Object.entries(campos)) { if (v === "" || v == null) delete novo[k]; else novo[k] = v; }
+        await ref.set(novo);
+        S.cMsg[id] = "Salvo.";
+      }
+    } catch (e) { S.cMsg[id] = "Não consegui salvar agora."; }
+    S.cBusy[id] = false; render();
+  }
+  async function tirarConsumido(d) {
+    if (d.chaveLocal) {
+      marcar(d.chaveLocal, null);
+      return;
+    }
+    if (!S.db || S.cBusy[d._id] || !confirm(`Tirar "${tituloDe(d)}" da estante?`)) return;
+    S.cBusy[d._id] = true;
+    try { await S.db.doc(`consumidos/${d._id}`).delete(); } catch (e) { S.cMsg[d._id] = "Não consegui tirar agora."; }
+    S.cBusy[d._id] = false; render();
+  }
+  async function adicionarDeFora() {
+    const f = S.cForm, texto = str(f.texto).trim().replace(/\s+/g, " ");
+    if (!S.db || S.cBusy.__form) return;
+    if (!texto) { S.cFormMsg = "Escreva o que é: um nome ou uma descrição solta."; render(); return; }
+    S.cBusy.__form = true; S.cFormMsg = "Guardando…"; render();
+    try {
+      const data = /^\d{4}-\d{2}-\d{2}$/.test(str(f.data)) ? f.data : hojeISO();
+      const id = idObra(`x-${data}-${texto}`.slice(0, 120));
+      if (!id) throw new Error("id");
+      const ref = S.db.doc(`consumidos/${id}`);
+      if ((await ref.get()).exists) { S.cFormMsg = "Isso já está na estante, nesta data."; S.cBusy.__form = false; render(); return; }
+      const agora = new Date().toISOString();
+      const doc = { pedido_texto: texto, origem: "externo", consumido_em: data, estado: "pedido", pedido_em: agora, criado_em: agora };
+      if (TIPOS_CONS.some((t) => t[0] === f.tipo)) doc.tipo = f.tipo;
+      if (str(f.comentario).trim()) doc.comentario = str(f.comentario).trim();
+      if (Number(f.nota) >= 1 && Number(f.nota) <= 5) doc.nota = Number(f.nota);
+      await ref.set(doc);
+      S.cForm = { ...S.cForm, texto: "", tipo: "", comentario: "", nota: "" };
+      S.cFormMsg = `Na estante. A Faixa Oculta vai achar a obra e montar o painel. ${MSG_PEDIDO}`;
+      
+    } catch (e) { S.cFormMsg = "Não consegui guardar agora. Tente de novo em instantes."; }
+    S.cBusy.__form = false; render();
+  }
+  // Documento em dúvida: o Fabio aponta qual das obras candidatas é a certa; a rotina refaz o painel com ela.
+  async function escolherCandidato(d, i) {
+    const id = d._id;
+    if (!S.db || S.cBusy[id]) return;
+    S.cBusy[id] = true; S.cMsg[id] = "Anotando a escolha…"; render();
+    try {
+      const ref = S.db.doc(`consumidos/${id}`);
+      const a = await ref.get();
+      if (a.exists && a.data().estado === "duvida" && i >= 0 && i < arr(a.data().candidatos).length) {
+        await ref.update({ escolha: i, estado: "pedido", pedido_em: new Date().toISOString() });
+        S.cMsg[id] = MSG_PEDIDO;
+        render();
+        
+      }
+    } catch (e) { S.cMsg[id] = "Não consegui registrar a escolha agora. Tente de novo em instantes."; }
+    S.cBusy[id] = false; render();
+  }
+  function estrelas(n) { n = Math.max(0, Math.min(5, Math.round(Number(n) || 0))); return n ? "★".repeat(n) + "☆".repeat(5 - n) : ""; }
+  function campoEs(rot, el) { return h("label", { class: "es-campo" }, h("span", { class: "mono" }, rot), el); }
+  function cartaoConsumido(d) {
+    const id = d._id, est = str(d.estado), msg = S.cMsg[id];
+    const novo = !!str(d.pedido_texto);
+    const tipoRot = novo && !str(d.tipo) && !str(identDe(d).tipo) ? "" : (TIPOS_CONS.find((t) => t[0] === tipoDe(d)) || [])[1] || "Outros";
+    const n = Math.round(Number(d.nota)) || 0;
+    const editar = S.db || d.chaveLocal ? (() => {
+      const iT = h("input", { type: "text", value: str(d.titulo), maxlength: "200" }), iA = h("input", { type: "text", value: str(d.autor), maxlength: "200" }),
+        iY = h("input", { type: "text", value: str(d.ano), maxlength: "12", inputmode: "numeric" }), iD = h("input", { type: "date", value: str(d.consumido_em) }),
+        iN = h("select", null, h("option", { value: "" }, "sem nota"), [1, 2, 3, 4, 5].map((k) => h("option", { value: String(k), selected: n === k ? "" : null }, `${k} ★`))),
+        iC = h("textarea", { rows: "3", maxlength: "2000" }, str(d.comentario));
+      return h("details", { class: "es-edit" }, h("summary", null, "Editar"),
+        h("div", { class: "es-form" }, novo ? null : [campoEs("Título", iT), campoEs("Autor", iA), campoEs("Ano", iY)], campoEs("Em", iD), campoEs("Nota", iN), campoEs("Comentário", iC)),
+        h("div", { class: "acts" },
+          h("button", { class: "ob-bt", type: "button", onclick: () => salvarConsumido(d, { ...(novo ? {} : { titulo: iT.value.trim() || str(d.titulo), autor: iA.value.trim(), ano: /^\d{4}$/.test(iY.value.trim()) ? Number(iY.value.trim()) : iY.value.trim() }), consumido_em: /^\d{4}-\d{2}-\d{2}$/.test(iD.value) ? iD.value : str(d.consumido_em), nota: iN.value ? Number(iN.value) : "", comentario: iC.value.trim() }) }, "Salvar"),
+          h("button", { class: "ob-bt", type: "button", onclick: () => tirarConsumido(d) }, "Tirar da estante")));
+    })() : null;
+    const cands = est === "duvida" ? arr(d.candidatos).slice(0, 4) : [];
+    const duvida = cands.length ? h("div", { class: "es-duvida" },
+      h("p", { class: "ob-nota" }, "Achei mais de uma obra possível. Qual é a sua?"),
+      h("ul", { class: "estante" }, cands.map((c, i) => h("li", null,
+        h("span", { class: "tp" }, (TIPOS_CONS.find((t) => t[0] === str(c.tipo)) || [])[1] || str(c.tipo) || "Obra"),
+        h("span", { class: "tt" }, str(c.titulo)),
+        h("small", null, [str(c.autor), str(c.ano)].filter(Boolean).join(" · ")),
+        c.linha ? h("small", null, str(c.linha)) : null,
+        c.fonte && safeUrl(c.fonte) ? h("small", null, linkExt(c.fonte, "fonte")) : null,
+        S.db ? h("button", { class: "ob-bt", type: "button", disabled: S.cBusy[id] ? "" : null, onclick: () => escolherCandidato(d, i) }, "É este") : null)))) : null;
+    const aviso = est === "pedido" ? [h("span", { class: "ob-nota" }, "Painel em preparo."), S.db ? h("button", { class: "ob-bt", type: "button", onclick: () => { S.cMsg[id] = MSG_PEDIDO; render();  } }, "Pedir de novo") : null]
+      : est === "sem-painel" && !temPainel(d.painel) ? [S.db ? h("button", { class: "ob-bt", type: "button", disabled: S.cBusy[id] ? "" : null, onclick: () => pedirPainelConsumido(id) }, "Gerar painel") : h("span", { class: "ob-nota" }, "Sem painel.")]
+      : null;
+    return h("article", { class: "es-item", id: `es-${id}` },
+      h("div", { class: "es-capa" }, capa({ capa: d.capa, artista: autorDe(d), album: tituloDe(d), _tipo: tipoDe(d) === "album" ? "" : tipoDe(d) })),
+      h("div", { class: "es-corpo" },
+        h("div", { class: "mono es-k" }, [tipoRot, d.origem === "externo" ? "de fora" : "da revista", d.consumido_em ? fmtDataCurta(d.consumido_em) : ""].filter(Boolean).join(" · ")),
+        h("h4", null, tituloDe(d)),
+        h("p", { class: "quem" }, [autorDe(d), anoCons(d)].filter(Boolean).join(" · ")),
+        novo ? h("p", { class: "es-voce" }, `você escreveu: ${str(d.pedido_texto)}`, str(identDe(d).confianca) === "media" ? " · identificação provável" : "") : null,
+        n ? h("p", { class: "es-nota", "aria-label": `Nota ${n} de 5` }, estrelas(n)) : null,
+        d.comentario ? h("p", { class: "es-com" }, str(d.comentario)) : null,
+        duvida,
+        h("div", { class: "acts" }, d.chaveLocal && acharEntrada(d.chaveLocal) ? h("button", { class: "ob-bt", onclick: () => abrirLeitura(d.chaveLocal) }, "Ler resenha") : h("a", { class: "ob-bt", href: `#estante/${encodeURIComponent(id)}` }, "Abrir página"), aviso, msg ? h("span", { class: "ob-nota" }, msg) : null),
+        editar));
+  }
+  // Marcas antigas ("ouvi", "vi", "li") sem documento na estante.
+  function marcasSemDoc() {
+    const ids = new Set(arr(S.consumidos).map((d) => d._id));
+    const out = [];
+    for (const [k, v] of Object.entries(S.marcas || {})) {
+      if (v !== "ouvi") continue;
+      const info = indiceCons().get(k);
+      if (!info || ids.has(idObra(k))) continue;
+      out.push({ k, info, quando: str(S.marcasEm && S.marcasEm[k]).slice(0, 10) });
+    }
+    return out.sort((a, b) => b.quando.localeCompare(a.quando));
+  }
+  function formDeFora() {
+    const f = S.cForm;
+    const ligar = (el, campo) => { el.addEventListener("input", () => { f[campo] = el.value; }); return el; };
+    const iT = ligar(h("textarea", { id: "es-texto", rows: "2", maxlength: "300", required: "", placeholder: "Um nome ou uma descrição solta: \"Torto Arado\", \"o filme do Kore-eda da família de ladrões\"" }, f.texto), "texto");
+    const sT = h("select", { id: "es-tipo" }, h("option", { value: "" }, "não sei"), TIPOS_CONS.map((t) => h("option", { value: t[0], selected: f.tipo === t[0] ? "" : null }, t[1].replace(/s$/, ""))));
+    ligar(sT, "tipo");
+    const iD = ligar(h("input", { id: "es-data", type: "date", value: f.data }), "data");
+    const sN = ligar(h("select", { id: "es-nota" }, h("option", { value: "" }, "sem nota"), [1, 2, 3, 4, 5].map((k) => h("option", { value: String(k), selected: String(f.nota) === String(k) ? "" : null }, `${k} ★`))), "nota");
+    const tC = ligar(h("textarea", { id: "es-com", rows: "3", maxlength: "2000" }, f.comentario), "comentario");
+    return h("form", { class: "es-novo", onsubmit: (e) => { e.preventDefault(); adicionarDeFora(); } },
+      h("h3", null, "adicionar algo de fora"),
+      h("p", { class: "ob-nota" }, "Filme, livro ou disco que não saiu na revista. Diga só o que é; a Faixa Oculta acha a obra e monta o painel com contexto, crítica e leituras para se aprofundar."),
+      h("div", { class: "es-form" }, campoEs("O que é?", iT), campoEs("Tipo (opcional)", sT), campoEs("Consumido em", iD), campoEs("Nota (opcional)", sN), campoEs("Comentário (opcional)", tC)),
+      h("div", { class: "acts" }, h("button", { class: "ob-bt", type: "submit", disabled: S.cBusy.__form ? "" : null }, "Adicionar à estante"), S.cFormMsg ? h("span", { class: "ob-nota" }, S.cFormMsg) : null));
+  }
+  // ---------- Estante: página própria de cada item (rota #estante/<id>) ----------
+  // O documento consumidos/<id> pode trazer `pagina` { linha_fina, secoes: [{ titulo, texto: [parágrafos], links: [{ titulo, url, fonte }] }] },
+  // escrita pela rotina (tools/CONSUMIDOS.md). A crítica vem do `painel`.
+  const SEC_PAG = ["O que é", "Análise", "Contexto do gênero", "Influências", "Legado"];
+  const temPagina = (d) => !!(d && d.pagina && typeof d.pagina === "object" && (arr(d.pagina.secoes).length || str(d.pagina.linha_fina).trim()));
+  function secaoTexto(sc, extra) {
+    return h("section", null, h("h3", null, str(sc.titulo)), extra || null,
+      arr(sc.texto).map((p) => h("p", null, str(p))),
+      arr(sc.links).length ? h("ul", null, arr(sc.links).map((l) => h("li", null, linkExt(l.url, str(l.titulo)), l.fonte ? h("small", { class: "mh-met" }, ` · ${str(l.fonte)}`) : null))) : null);
+  }
+  async function pedirAnalise(id) {
+    if (!S.db || S.cBusy[id]) return;
+    S.cBusy[id] = true; S.cMsg[id] = "Encomendando…"; render();
+    try {
+      const ref = S.db.doc(`consumidos/${id}`);
+      const a = await ref.get();
+      if (a.exists) {
+        if (a.data().estado !== "pedido") await ref.update({ estado: "pedido", pedido_em: new Date().toISOString() });
+        S.cMsg[id] = "Análise encomendada; entrou na fila de pesquisa.";
+        render();
+        
+      }
+    } catch (e) { S.cMsg[id] = "Não consegui registrar o pedido agora. Tente de novo em instantes."; }
+    S.cBusy[id] = false; render();
+  }
+  function blocoEstantePag() {
+    const id = S.esAberto;
+    const voltar = h("a", { class: "ob-bt", href: "#estante" }, "← Estante");
+    if (!S.loaded.consumidos) return [h("section", { class: "wrap ob-pg" }, voltar, estado("abrindo a página", "A página aparece aqui assim que a estante responder."))];
+    const d = docCons(id);
+    if (!d) return [h("section", { class: "wrap ob-pg" }, voltar, h("h2", null, "página não encontrada"), h("p", { class: "quem" }, "Este item não está na estante."))];
+    const pg = temPagina(d) ? d.pagina : null;
+    const est = str(d.estado), msg = S.cMsg[id];
+    const tipoRot = (TIPOS_CONS.find((t) => t[0] === tipoDe(d)) || [])[1] || "Outros";
+    const n = Math.round(Number(d.nota)) || 0;
+    const sobre = new Map(arr(pg && pg.secoes).map((s) => [normTxt(s.titulo), s]));
+    const ordem = [...SEC_PAG, "Para ir além", "A crítica"].map(normTxt);
+    const extras = arr(pg && pg.secoes).filter((s) => !ordem.includes(normTxt(s.titulo)));
+    const painel = d.painel && typeof d.painel === "object" ? d.painel : null;
+    const aprof = arr(painel && painel.aprofundar);
+    const alem = sobre.get(normTxt("Para ir além"));
+    const urlsAlem = new Set(arr(alem && alem.links).map((l) => str(l.url)));
+    const aprofExtra = aprof.filter((a) => !urlsAlem.has(str(a.url)));
+    const criticaEl = painel ? painelObra(d, { pagina: true }) : null;
+    const gerar = S.db
+      ? (est === "pedido"
+        ? h("p", { class: "ob-nota" }, "Análise em preparo. ", h("button", { class: "ob-bt", type: "button", onclick: () => { S.cMsg[id] = MSG_PEDIDO; render();  } }, "Pedir de novo"))
+        : est === "duvida" ? h("p", { class: "ob-nota" }, "Antes, diga qual é a obra no cartão da estante.")
+        : h("button", { class: "ob-bt", type: "button", disabled: S.cBusy[id] ? "" : null, onclick: () => pedirAnalise(id) }, "Gerar análise completa"))
+      : null;
+    return [h("article", { class: "wrap ob-pg es-pg" }, voltar,
+      h("div", { class: "kicker mono", style: "margin-top:16px" }, [tipoRot, d.origem === "externo" ? "de fora" : "da revista", d.consumido_em ? `na estante em ${fmtData(d.consumido_em)}` : ""].filter(Boolean).join(" · ")),
+      h("h2", null, tituloDe(d)),
+      h("p", { class: "quem" }, [autorDe(d), anoCons(d)].filter(Boolean).join(" · ")),
+      h("div", { class: "ob-capa" }, capa({ capa: d.capa, artista: autorDe(d), album: tituloDe(d), _tipo: tipoDe(d) === "album" ? "" : tipoDe(d) })),
+      n ? h("p", { class: "es-nota", "aria-label": `Sua nota: ${n} de 5` }, "Sua nota ", estrelas(n)) : null,
+      d.comentario ? h("p", { class: "es-com" }, str(d.comentario)) : null,
+      pg && str(pg.linha_fina).trim() ? h("p", { class: "lede" }, str(pg.linha_fina)) : null,
+      pg ? h("p", { class: "ob-aviso" }, "Aviso: esta página tem spoilers. A análise fala do enredo, das cenas e do desfecho, pensando em quem já consumiu a obra.") : null,
+      SEC_PAG.map((t) => { const sc = sobre.get(normTxt(t)); return sc ? secaoTexto({ ...sc, titulo: t }) : null; }),
+      extras.map((sc) => secaoTexto(sc)),
+      criticaEl,
+      alem || aprofExtra.length ? h("section", null, h("h3", null, "Para ir além"),
+        alem ? arr(alem.texto).map((p) => h("p", null, str(p))) : null,
+        alem && arr(alem.links).length ? h("ul", null, arr(alem.links).map((l) => h("li", null, linkExt(l.url, str(l.titulo)), l.fonte ? h("small", { class: "mh-met" }, ` · ${str(l.fonte)}`) : null))) : null,
+        aprofExtra.length ? h("ul", { class: "estante" }, aprofExtra.map((a) => h("li", null, h("span", { class: "tp" }, str(a.tipo)), linkExt(a.url, str(a.titulo)),
+          h("small", null, [str(a.fonte), str(a.autor), a.data ? fmtDataCurta(a.data) : ""].filter(Boolean).join(" · "))))) : null) : null,
+      !pg ? h("section", null, h("h3", null, "Análise completa"),
+        h("p", null, painel ? "Esta obra tem só o painel da crítica. A análise completa traz o conteúdo por dentro, o contexto do gênero, as influências, o legado e leituras para ir além." : "Esta obra ainda não tem página. A análise completa traz o conteúdo por dentro, o contexto do gênero, as influências, o legado, a crítica e leituras para ir além."),
+        h("div", { class: "acts" }, gerar, msg ? h("span", { class: "ob-nota" }, msg) : null)) : null,
+      h("p", { class: "mh-met" }, pg ? `Página montada pela Faixa Oculta com fontes lidas${d.atualizado ? `, atualizada em ${fmtDataCurta(d.atualizado)}` : ""}; links para os textos originais.` : "Resumos da Faixa Oculta, em paráfrase, com o link para cada texto original."))];
+  }
+  function blocoEstante() {
+    const head = h("div", { class: "sec-head" }, h("span", { class: "num", "aria-hidden": "true" }, h("span", { class: "dot" })), h("h3", null, "estante"), h("p", null, "O que já vimos, lemos e ouvimos, com o painel da crítica de cada item."));
+    if (!S.loaded.consumidos) return [h("section", { class: "secao" }, h("div", { class: "wrap" }, head, h("p", { class: "vazio" }, "Abrindo a estante…")))];
+    const todos = arr(S.consumidos);
+    const filtro = S.cTipo;
+    const cont = (t) => todos.filter((d) => t === "todos" || tipoDe(d) === t).length;
+    const chips = h("div", { class: "ag-filtros", role: "group", "aria-label": "Tipo" }, [["todos", "Tudo"], ...TIPOS_CONS.map((t) => [t[0], t[1]])].filter(([k]) => k === "todos" || cont(k) || filtro === k).map(([k, r]) =>
+      h("button", { class: "chip", type: "button", "aria-pressed": String(filtro === k), onclick: () => { S.cTipo = k; render(); } }, r, h("span", { class: "n" }, String(cont(k))))));
+    const lista = todos.filter((d) => filtro === "todos" || tipoDe(d) === filtro).sort((a, b) => str(b.consumido_em).localeCompare(str(a.consumido_em)) || tituloDe(a).localeCompare(tituloDe(b)));
+    const meses = [];
+    for (const d of lista) {
+      const m = /^(\d{4})-(\d{2})/.exec(str(d.consumido_em));
+      const rot = m ? `${MESES_L[+m[2] - 1] || ""} ${m[1]}` : "sem data";
+      let g = meses[meses.length - 1];
+      if (!g || g.rot !== rot) { g = { rot, itens: [] }; meses.push(g); }
+      g.itens.push(d);
+    }
+    const corpo = meses.length ? meses.map((g) => h("div", { class: "es-mes" }, h("h4", { class: "mono" }, g.rot), h("div", { class: "es-lista" }, g.itens.map(cartaoConsumido))))
+      : [h("p", { class: "vazio" }, todos.length ? "Nada deste tipo ainda." : S.db ? "A estante está vazia. Use \"Já vi\", \"Já li\" ou \"Já ouvi\" em qualquer item das edições, ou adicione algo de fora abaixo." : "A estante ainda está vazia.")];
+    const antigas = marcasSemDoc();
+    const blocoAntigas = antigas.length ? h("div", { class: "es-mes" }, h("h4", { class: "mono" }, "marcados como feitos, ainda sem painel"),
+      h("ul", { class: "estante" }, antigas.map((a) => { const id = idObra(a.k); return h("li", null,
+        h("span", { class: "tp" }, (TIPOS_CONS.find((t) => t[0] === a.info.tipo) || [])[1] || "Outros"),
+        h("span", { class: "tt" }, a.info.titulo), h("small", null, [a.info.autor, a.info.ano, a.quando ? fmtData(a.quando) : ""].filter(Boolean).join(" · ")),
+        S.db ? h("button", { class: "ob-bt", type: "button", disabled: S.cBusy[id] ? "" : null, onclick: () => jaConsumi(a.k, a.quando) }, "Pôr na estante, com painel") : null,
+        S.cMsg[id] ? h("span", { class: "ob-nota" }, S.cMsg[id]) : null); }))) : null;
+    const rodape = S.db ? formDeFora() : h("p", { class: "es-aviso" }, "Marque Ouvi, Vi ou Li nas edições para incluir uma obra. Use Editar para registrar sua nota e seu comentário.");
+    return [h("section", { class: "secao es" }, h("div", { class: "wrap" }, head, chips, ...corpo, blocoAntigas, rodape))];
+  }
+  function blocoCancoes(c, obras) {
+    const titulos = new Map(arr(obras).map((o) => [str(o.titulo), o]));
+    return h("div", { class: "mh-cancoes", id: "mh-cancoes" },
+      h("div", { class: "kicker mono" }, "Canções do ano"),
+      h("h4", null, str(c.titulo || "Canções do ano")),
+      c.nota ? h("p", { class: "mh-met" }, str(c.nota)) : null,
+      h("ol", null, arr(c.itens).map((x) => {
+        const q = encodeURIComponent(`${str(x.autor)} ${str(x.titulo)}`.trim());
+        const d = x.disco_na_edicao;
+        return h("li", null, h("span", { class: "pos", "aria-hidden": "true" }, String(x.pos)),
+          h("div", { style: "min-width:0" },
+            h("h5", null, `${str(x.titulo)} · ${str(x.autor)}`),
+            x.texto ? h("p", null, str(x.texto)) : null,
+            d && d.obra ? h("div", { class: "mh-chips" }, h("span", null, `Do disco ${str(d.obra)}, ${titulos.has(str(d.obra)) ? str(titulos.get(str(d.obra)).posicao) : str(d.posicao)}º do nosso ranking`)) : null,
+            h("div", { class: "links" },
+              h("a", { href: `https://music.youtube.com/search?q=${q}`, target: "_blank", rel: "noopener" }, "YT Music"),
+              safeUrl(x.spotify_url) ? h("a", { href: safeUrl(x.spotify_url), target: "_blank", rel: "noopener" }, "Spotify") : null)));
+      })),
+      safeUrl(c.url) ? h("p", null, h("a", { href: safeUrl(c.url), target: "_blank", rel: "noopener" }, "Ver a lista completa de 50 canções na Paste")) : null);
+  }
+  // Cartão de obra dos Melhores, usado no consenso das principais e no consenso ampliado.
+  function cartaoMh(o, k, a, nomeLista, opc) {
+    opc = opc || {};
+    const chipsL = arr(o.listas);
+    const chipLista = (x) => h("span", null, `${nomeLista.get(str(x.lista)) || str(x.lista)}${x.pos ? " " + str(x.pos) + "º" : ""}`);
+    return h("li", { class: "mh-obra" },
+        h("span", { class: "pos", "aria-hidden": "true" }, String(opc.pos || o.posicao || k + 1)),
+        h("div", { class: "cv" }, capaObra(o)),
+        h("div", { style: "min-width:0" },
+          h("h4", null, str(o.titulo)),
+          h("p", { class: "quem" }, [o.autor, o.ano, o.pais].map(str).filter(Boolean).join(" · ")),
+          chipsL.length ? (opc.recolhe ? h("details", { class: "mh-pos" }, h("summary", null, `Posições nas ${chipsL.length} listas`), h("div", { class: "mh-chips", "aria-label": "Nas listas" }, chipsL.map(chipLista))) : h("div", { class: "mh-chips", "aria-label": "Nas listas" }, chipsL.map(chipLista))) : null,
+          o.texto ? h("p", { class: "txt" }, str(o.texto)) : null,
+          o.onde ? h("div", { class: "onde-l" }, str(o.onde)) : null,
+          arr(o.resenha).length || o.recepcao ? h("details", null, h("summary", null, "Ler a análise"),
+            arr(o.resenha).map((p) => h("p", null, str(p))),
+            o.recepcao ? h("p", { class: "rec" }, str(o.recepcao)) : null) : null,
+          painelObra(o),
+          h("div", { class: "acts" }, botaoPaginaObra(o, a.id), botaoConsumido(`melhores:${o.chave}`, [null, a.id === "musica" ? "Ouvi" : a.id === "cinema" ? "Vi" : "Li"]), botaoTrailer(o), botaoStremio(o),
+            a.id === "musica" ? botaoOuvir(discoMelhores(o)) : null,
+            safeUrl(o.ouvir) ? h("a", { href: safeUrl(o.ouvir), target: "_blank", rel: "noopener" }, a.id === "musica" ? "Bandcamp" : "Ouvir") : null,
+            safeUrl(o.fonte) ? h("a", { href: safeUrl(o.fonte), target: "_blank", rel: "noopener" }, "Fonte") : null),
+          a.id === "musica" ? linksMelhores(o) : null));
+  }
+  // Linha curta do consenso ampliado (obras que já aparecem em cartão ou que ficam entre o 11º e o 20º).
+  function linhaAmpliado(it, nomeLista, a, det) {
+    const chipsL = arr(it.listas);
+    return h("li", { class: "mh-obra mh-linha" },
+      h("span", { class: "pos", "aria-hidden": "true" }, String(it.pos)),
+      h("div", { class: "cv" }, det ? capaObra(det) : null),
+      h("div", { style: "min-width:0" },
+        h("h4", null, str(it.titulo)),
+        h("p", { class: "quem" }, `${str(it.autor)} · em ${it.n_listas} ${it.n_listas === 1 ? "lista" : "listas"} · ${Number(it.pontos).toFixed(2).replace(".", ",")} pontos`),
+        det && it.pos <= 10 ? h("p", { class: "txt" }, "Cartão completo no consenso das principais, acima.") : null,
+        chipsL.length ? h("details", { class: "mh-pos" }, h("summary", null, `Posições nas ${chipsL.length} listas`),
+          h("div", { class: "mh-chips", "aria-label": "Nas listas" }, chipsL.map((x) => h("span", null, `${nomeLista.get(str(x.lista)) || str(x.lista)}${x.pos ? " " + str(x.pos) + "º" : ""}`)))) : null));
+  }
+  function blocoMelhores() {
+    if (!S.loaded.melhores) return [estado("abrindo os melhores do ano", "A edição especial aparece aqui assim que o arquivo responder.")];
+    const eds = [...arr(S.melhores)].filter((e) => !e.tipo_doc).sort((a, b) => str(b._id).localeCompare(str(a._id)));
+    const ed = eds[0];
+    if (!ed) return [estado("melhores do ano", "A edição especial começa a ser montada quando as primeiras listas da crítica saírem.")];
+    const auxs = arr(S.melhores).filter((e) => e.tipo_doc && e.ed === ed._id);
+    const listas = [...arr(ed.listas), ...auxs.filter((e) => e.tipo_doc === "listas").flatMap((e) => arr(e.listas))];
+    const auxObras = auxs.find((e) => e.tipo_doc === "obras");
+    const nomeLista = new Map(listas.map((l) => [str(l.id), str(l.nome) || str(l.veiculo)]));
+    const partes = [];
+    const areas = arr(ed.areas).map((a) => { const x = auxObras && auxObras.areas && auxObras.areas[a.id]; return x ? { ...a, obras_ampliado: arr(x.obras), ampliado: x.ampliado } : a; });
+    const deDiscos = (l) => l.tipo !== "cancoes";
+    const ehCompl = (l) => l.camada === "complementar";
+    const principaisL = listas.filter((l) => !ehCompl(l));
+    const complL = listas.filter(ehCompl);
+    const nPrincPub = principaisL.filter((l) => l.status === "publicada" && deDiscos(l)).length;
+    const nComplPub = complL.filter((l) => l.status === "publicada" && deDiscos(l)).length;
+    partes.push(h("section", { class: "wrap mh-intro", id: "mh-topo" },
+      h("div", { class: "kicker mono" }, `Edição especial · ${str(ed.titulo)} · atualizada em ${fmtDataCurta(ed.atualizado)} · listas consideradas: ${nPrincPub} principais + ${nComplPub} complementares (${principaisL.filter(deDiscos).length - nPrincPub} principais ainda aguardando)`),
+      h("h2", null, str(ed.manchete || ed.titulo)),
+      ed.editorial ? h("p", { class: "lede" }, str(ed.editorial)) : null,
+      ed.metodo ? h("p", { class: "mh-met" }, h("b", null, "Como lemos as listas. "), str(ed.metodo)) : null,
+      areas.length ? h("nav", { class: "mh-areas", "aria-label": "Áreas" }, areas.map((a) => h("a", { href: `#mh-${str(a.id)}`, onclick: (e) => { e.preventDefault(); document.getElementById(`mh-${str(a.id)}`)?.scrollIntoView({ behavior: "smooth" }); } }, str(a.titulo)))) : null));
+    if (listas.length) partes.push(h("section", { class: "wrap secao", id: "mh-placar" },
+      h("div", { class: "sec-head" }, h("span", { class: "num", "aria-hidden": "true" }, "00"), h("h3", null, "as listas"), h("p", null, "Quais listas já saíram e quais ainda esperamos.")),
+      h("ul", { class: "mh-placar" }, principaisL.map((l) => h("li", null,
+        h("span", { class: `st ${l.status === "publicada" ? "ok" : "no"}` }, l.status === "publicada" ? `publicada${l.data ? " · " + fmtDataCurta(l.data) : ""}` : "aguardando"), h("br"),
+        safeUrl(l.url) ? h("a", { href: safeUrl(l.url), target: "_blank", rel: "noopener" }, str(l.nome)) : h("b", null, str(l.nome)),
+        h("span", { class: "mh-met" }, ` · ${[l.area_rot, l.pais].map(str).filter(Boolean).join(" · ")}${l.tipo === "cancoes" ? " · canções, fora da pontuação de discos" : ""}`)))),
+      complL.length ? h("details", { class: "mh-compl", style: "margin-top:14px" }, h("summary", null, `Listas complementares: ${nComplPub} lidas nesta rodada (somam só no consenso ampliado)`),
+        h("ul", { class: "mh-placar", style: "margin-top:10px" }, complL.map((l) => h("li", null,
+          h("span", { class: "st ok" }, `publicada${l.data ? " · " + fmtDataCurta(l.data) : ""}`), h("br"),
+          safeUrl(l.url) ? h("a", { href: safeUrl(l.url), target: "_blank", rel: "noopener" }, str(l.nome)) : h("b", null, str(l.nome)),
+          h("span", { class: "mh-met" }, ` · ${[l.area_rot, l.pais].map(str).filter(Boolean).join(" · ")}`),
+          l.lida_via ? h("span", { class: "mh-met" }, ` · lida em: ${str(l.lida_via)}`) : null)))) : null));
+    areas.forEach((a, i) => {
+      const obras = arr(a.obras);
+      const corpo = [];
+      if (a.abertura) corpo.push(h("p", { class: "lede", style: "max-width:40em" }, str(a.abertura)));
+      if (obras.length) corpo.push(h("h4", { class: "kicker mono", style: "margin:18px 0 6px" }, "Consenso das listas principais"), h("ol", { class: "mh-rank" }, obras.map((o, k) => cartaoMh(o, k, a, nomeLista))));
+      if (a.ampliado && arr(a.ampliado.itens).length) {
+        const detalhes = new Map([...arr(a.obras), ...arr(a.obras_ampliado)].map((o) => [normTxt(o.chave), o]));
+        const jaAcima = new Set(obras.map((o) => normTxt(o.chave)));
+        corpo.push(h("h4", { class: "kicker mono", style: "margin:28px 0 6px" }, `Consenso ampliado · ${a.ampliado.n_principais} principais + ${a.ampliado.n_complementares} complementares`),
+          h("p", { class: "mh-met" }, "Principais e complementares somadas, com pontuação normalizada pelo tamanho de cada lista (veja “Como lemos as listas”). Abra “Posições” para ver onde cada obra ficou em cada lista."),
+          h("ol", { class: "mh-rank" }, arr(a.ampliado.itens).map((it) => {
+            const det = detalhes.get(normTxt(it.chave));
+            if (det && !jaAcima.has(normTxt(it.chave)) && it.pos <= 10) return cartaoMh({ ...det, listas: it.listas }, it.pos - 1, a, nomeLista, { pos: it.pos, recolhe: true });
+            return linhaAmpliado(it, nomeLista, a, det);
+          })));
+      }
+      if (arr(a.temas).length) corpo.push(h("div", { class: "mh-temas" }, arr(a.temas).map((t) => h("article", null,
+        h("div", { class: "kicker mono" }, "Tema do ano"), h("h4", null, str(t.titulo)), arr(t.texto).map((p) => h("p", null, str(p)))))));
+      if (a.cancoes && arr(a.cancoes.itens).length) corpo.push(blocoCancoes(a.cancoes, a.obras));
+      const ls = listas.filter((l) => l.area === a.id && arr(l.top).length);
+      const umaLista = (l) => h("details", { class: "mh-lista" },
+        h("summary", null, `${str(l.nome)} · ${str(l.pais)}${l.criterio ? " · " + str(l.criterio) : ""}`),
+        l.leitura ? h("p", { class: "leit" }, str(l.leitura)) : null,
+        l.lida_via ? h("p", { class: "mh-met" }, `Lida em: ${str(l.lida_via)}.`) : null,
+        h("ol", null, arr(l.top).map((t) => h("li", { value: t.pos || null }, h("b", null, str(t.titulo)), t.autor ? `, ${str(t.autor)}` : ""))),
+        safeUrl(l.url) ? h("a", { href: safeUrl(l.url), target: "_blank", rel: "noopener" }, "Ver a lista completa") : null);
+      if (ls.length) corpo.push(h("div", { style: "margin-top:24px" }, h("h4", { class: "kicker mono" }, "As listas, uma a uma"),
+        ls.filter((l) => !ehCompl(l)).map(umaLista),
+        ls.some(ehCompl) ? h("details", { class: "mh-compl" }, h("summary", null, `Listas complementares (${ls.filter(ehCompl).length})`), ls.filter(ehCompl).map(umaLista)) : null));
+      partes.push(h("section", { class: "secao", id: `mh-${str(a.id)}` }, h("div", { class: "wrap" },
+        h("div", { class: "sec-head" }, h("span", { class: "num", "aria-hidden": "true" }, secaoNum(i + 1)), h("h3", null, str(a.titulo)), h("p", null, str(a.sub || ""))),
+        ...corpo)));
+    });
+    if (arr(ed.temas).length) partes.push(h("section", { class: "secao", id: "mh-temas" }, h("div", { class: "wrap" },
+      h("div", { class: "sec-head" }, h("span", { class: "num", "aria-hidden": "true" }, "◆"), h("h3", null, "o ano visto de perto"), h("p", null, "Análises que atravessam música, cinema e livros.")),
+      h("div", { class: "mh-temas" }, arr(ed.temas).map((t) => h("article", null, h("h4", null, str(t.titulo)), arr(t.texto).map((p) => h("p", null, str(p)))))))));
+    if (arr(ed.fontes).length) partes.push(h("section", { class: "wrap secao" }, h("h4", { class: "kicker mono" }, "Fontes"),
+      h("ul", { class: "mh-met" }, arr(ed.fontes).map((f) => h("li", null, safeUrl(f.url) ? h("a", { href: safeUrl(f.url), target: "_blank", rel: "noopener" }, str(f.fonte)) : str(f.fonte))))));
+    return partes;
+  }
+  const fmtDataCurta = (d) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(str(d)); return m ? `${Number(m[3])}/${Number(m[2])}` : str(d); };
+  function blocoArquivo() {
+    const todos = indiceArquivo();
+    const filtro = h("select", { "aria-label": "Categoria", onchange: e => {
+      S.categoriaArquivo = e.target.value;
+      mostrar();
+    } }, h("option", {value:""}, "Todas as categorias"),
+    [...new Set(todos.map(x => x.rev))].map(nome =>
+      h("option", {value:nome}, nome.charAt(0).toUpperCase() + nome.slice(1))));
+    filtro.value = S.categoriaArquivo || "";
+    const res = h("div", { class: "arq-res", "aria-live": "polite" });
+    const mostrar = () => {
+      const termos = nrm(S.busca || "").split(" ").filter(Boolean);
+      const achados = todos.filter(x => (!filtro.value || x.rev === filtro.value) &&
+        termos.every(t => x.busca.includes(t)));
+      const grupos = new Map();
+      for (const x of achados) { if (!grupos.has(x.rev)) grupos.set(x.rev, []); grupos.get(x.rev).push(x); }
+      res.replaceChildren(
+        h("p", { class: "mono", style: "color:var(--muted);margin:0 0 14px" }, termos.length || filtro.value ? `${achados.length} de ${todos.length} títulos` : `${todos.length} títulos em todas as edições`),
+        ...(achados.length ? [...grupos].map(([rev, xs]) => h("div", { class: "arq-grupo" }, h("h4", null, rev),
+          h("ul", { class: "arq-lista" }, xs.map((x) => h("li", null, h("button", { type: "button", onclick: () => abrirLeitura(x.key) },
+            h("span", { class: "arq-capa" }, capa(x.cap)),
+            h("span", { class: "arq-txt" }, h("b", null, x.t1), h("span", null, x.t2), h("small", { class: "mono" }, `${x.ed} · ${x.ctx}`)))))))) : [h("p", { class: "vazio" }, "Nada encontrado. Tente um artista, um diretor, um gênero ou um país.")]));
+    };
+    const campo = h("input", { type: "search", class: "arq-campo", placeholder: "Artista, diretor, autor, gênero, tema…", "aria-label": "Buscar no arquivo", value: S.busca || "",
+      oninput: (e) => { S.busca = e.target.value; mostrar(); } });
+    mostrar();
+    return [h("section", { class: "wrap arq" },
+      h("div", { class: "kicker mono" }, "Arquivo"),
+      h("h2", null, "tudo o que já saiu"),
+      h("p", { class: "lede" }, "Discos, filmes, séries e livros de todas as edições, com as resenhas. A busca olha títulos, nomes, gêneros e o texto das críticas."),
+      h("div", {class:"busca-arquivo"}, campo, filtro), res)];
+  }
+
+  // Reading view: every album of an edition in reading order, so prev/next follow the magazine.
+  function entradas(ed) {
+    const out = [];
+    const itensEd = S.itens.filter((i) => i.edicao === ed._id).sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0));
+    const destaque = itensEd.find((i) => i.destaque);
+    if (destaque) out.push({ key: destaque._id, a: destaque, ctx: "Matéria de capa" });
+    for (const bloco of Array.isArray(ed.layout) ? ed.layout : []) {
+      if (bloco.tipo === "secao") {
+        for (const it of itensEd) if (it.secao === bloco.secao && it !== destaque) out.push({ key: it._id, a: it, ctx: SECOES[it.secao]?.titulo || it.secao });
+      } else if (bloco.tipo === "guia") {
+        const g = S.guias.find((x) => x._id === bloco.id);
+        if (g) (g.albuns || []).forEach((a, i) => out.push({ key: `${g._id}~${i}`, a, ctx: `Guia · ${str(g.titulo)} · ${i + 1} de ${g.albuns.length}`, guia: g }));
+      }
+    }
+    return out;
+  }
+  function acharEntrada(key) {
+    const eds = [...S.edicoes].sort((a, b) => (a._id === S.sel ? -1 : b._id === S.sel ? 1 : 0));
+    for (const ed of eds) {
+      const lista = entradas(ed);
+      const idx = lista.findIndex((e) => e.key === key);
+      if (idx >= 0) return { lista, idx, ed };
+    }
+    for (const cfg of Object.values(REVISTAS)) {
+      for (const ed of S[cfg.ed]) {
+        const lista = entradasRevista(cfg, ed);
+        const idx = lista.findIndex((e) => e.key === key);
+        if (idx >= 0) return { lista, idx, ed };
+      }
+    }
+    return null;
+  }
+
+  // Every render rebuilds the DOM, so keyboard focus is remembered by position and put back afterwards.
+  const FOCAVEIS = "button, a[href], select, input, textarea";
+  function guardarFoco() {
+    const a = document.activeElement;
+    if (!a || a === document.body) return null;
+    for (const id of ["leitura", "abas", "chips", "main"]) {
+      const c = document.getElementById(id);
+      if (!c || !c.contains(a)) continue;
+      const dono = a.parentElement && a.parentElement.closest("[id]");
+      const rel = dono && c.contains(dono) && dono !== c ? dono : null;
+      return { id, i: [...c.querySelectorAll(FOCAVEIS)].indexOf(a), dono: rel && rel.id, j: rel ? [...rel.querySelectorAll(FOCAVEIS)].indexOf(a) : -1 };
+    }
+    return null;
+  }
+  function restaurarFoco(f, forcar) {
+    if (!f || (!forcar && document.activeElement && document.activeElement !== document.body)) return;
+    const dono = f.dono && document.getElementById(f.dono);
+    const c = document.getElementById(f.id);
+    const el = (dono && f.j >= 0 && dono.querySelectorAll(FOCAVEIS)[f.j]) || (c && f.i >= 0 && c.querySelectorAll(FOCAVEIS)[f.i]);
+    if (el && el.offsetParent !== null) el.focus({ preventScroll: true });
+  }
+
+  let abertoAntes = null, opener = null, openerRef = null;
+  function abrirLeitura(key) { opener = document.activeElement; openerRef = guardarFoco(); S.aberto = key; renderLeitura(); }
+  function voltarAoOpener() {
+    if (opener && document.contains(opener)) opener.focus();
+    else restaurarFoco(openerRef, true);
+  }
+  function fecharLeitura() {
+    S.aberto = null;
+    const dlg = document.getElementById("leitura");
+    if (dlg.open) dlg.close();
+    voltarAoOpener();
+  }
+
+  function renderLeitura() {
+    const dlg = document.getElementById("leitura");
+    const achado = S.aberto ? acharEntrada(S.aberto) : null;
+    if (!achado) { if (dlg.open) dlg.close(); abertoAntes = null; return; }
+    const { lista, idx, ed } = achado;
+    const { a, ctx, guia, cfg } = lista[idx];
+    const ir = (d) => { const e = lista[idx + d]; if (e) { S.aberto = e.key; renderLeitura(); } };
+    const top = dlg.scrollTop;
+    const nome = cfg ? str(a.titulo) : str(a.exibir_artista || a.artista);
+    const subt = cfg ? [a.titulo_original && a.titulo_original !== a.titulo ? a.titulo_original : "", a.autor, a.ano].map(str).filter(Boolean).join(" · ") : str(a.album);
+    const resenha = (Array.isArray(a.resenha) ? a.resenha : []).map(str).filter(Boolean);
+    const faixas = (Array.isArray(a.faixas) ? a.faixas : []).map(str).filter(Boolean);
+    const ponte = a.ponte || guia?.ponte;
+    const ficha = (cfg ? [
+      ["Onde", a.onde], [cfg.nome === "livros" ? "Extensão" : "Duração", a.tempo], ["Tipo", tipoObra(a)], ["País", a.pais], ["Gênero", a.genero],
+      ["Original", a.ano_original ? `${str(a.ano_original)}` : ""],
+    ] : [
+      ["Lançamento", a.data ? fmtData(a.data) : a.ano ? str(a.ano) : ""],
+      ["Selo", a.selo], ["Formato", a.formato], ["Gênero", a.genero], ["Situação", a.status],
+    ]).filter(([, v]) => str(v));
+    const ouca = cfg
+      ? h("div", null, h("h4", null, cfg.nome === "livros" ? "Onde encontrar" : "Assista"), botaoStremio(a) || botaoTrailer(a) ? h("div", { style: "margin-bottom:10px;display:flex;flex-wrap:wrap;gap:8px" }, botaoStremio(a), botaoTrailer(a)) : null, linksObra(a, cfg))
+      : h("div", null, h("h4", null, "Ouça"), botaoOuvir(a) ? h("div", { style: "margin-bottom:10px" }, botaoOuvir(a)) : null, links(a));
+
+    dlg.replaceChildren(
+      h("div", { class: "l-bar" }, h("div", { class: "wrap" },
+        h("button", { class: "l-btn", type: "button", onclick: fecharLeitura }, "← Edição"), botaoTelaCheia(dlg),
+        h("span", { class: "l-ctx mono" }, ctx),
+        h("div", { class: "nav-l" },
+          h("button", { class: "l-btn", type: "button", disabled: idx === 0, onclick: () => ir(-1), "aria-label": "Obra anterior" }, "←"),
+          h("button", { class: "l-btn", type: "button", disabled: idx === lista.length - 1, onclick: () => ir(1), "aria-label": "Próxima obra" }, "Próximo →")))),
+      h("div", { class: "wrap l-hero" },
+        h("div", { class: cfg ? "l-capa poster" : "l-capa" }, cfg ? capaObra(a) : capa(a)),
+        h("div", { style: "min-width:0" },
+          h("div", { class: "kicker mono" }, `${ctx} · Nº ${str(ed.numero)}`),
+          h("h2", null, nome),
+          h("p", { class: "l-alb" }, subt),
+          a.olho ? h("p", { class: "l-olho" }, h("span", { class: "dot", "aria-hidden": "true" }), h("span", null, str(a.olho))) : null)),
+      h("div", { class: "wrap" }, h("div", { class: "l-corpo" },
+        h("div", { class: /^[\s"'“‘«(\[]/.test(resenha[0] || "") ? "l-texto sem-cap" : "l-texto" }, resenha.length ? resenha.map((p) => h("p", null, p))
+          : [h("p", null, str(a.texto || a.nota || "")), h("p", { class: "l-sem" }, "O texto completo entra na próxima atualização.")]),
+        h("aside", { class: "l-aside" },
+          ficha.length ? h("div", null, h("h4", null, "Ficha"), h("dl", { class: "ficha" }, ficha.flatMap(([k, v]) => [h("dt", null, k), h("dd", null, str(v))]))) : null,
+          faixas.length ? h("div", null, h("h4", null, "Comece por"), h("ol", { class: "faixas" }, faixas.map((f) => h("li", null, f)))) : null,
+          a.recepcao ? h("div", null, h("h4", null, "Recepção"), h("p", { class: "rec" }, str(a.recepcao))) : null,
+          ponte ? h("div", null, h("h4", null, "Para quem gosta de"), h("p", { style: "margin:0;font-size:16px" }, str(ponte))) : null,
+          (() => { const b = cfg ? badgeAoVivo(a.titulo_original, a.titulo, a.autor) : badgeAoVivo(a.exibir_artista, a.artista); return b ? h("div", null, h("h4", null, "Na agenda"), b) : null; })(),
+          h("div", null, h("h4", null, "Sua fila"), marcas(S.aberto, cfg?.rot)),
+          ouca))),
+      (() => {
+        const cs = criticasDe(S.aberto);
+        return cs.length ? h("section", { class: "wrap l-criticas" },
+          h("h3", null, "o que a crítica disse"),
+          h("p", { class: "mono lt-aviso" }, "Resumos da Faixa Oculta, com o link para cada texto original."),
+          h("div", { class: "lc-grid" }, cs.map((l) => h("article", { class: "lc" }, ...corpoLeitura(l, true))))) : null;
+      })()
+    );
+    dlg.dataset.sec = cfg ? (cfg.nome === "livros" ? "livros" : "filmes") : "musica";
+    // Non-modal so the player dock stays usable while reading.
+    if (!dlg.open) dlg.show();
+    dlg.scrollTop = abertoAntes === S.aberto ? top : 0;
+    if (abertoAntes !== S.aberto) dlg.querySelector(".l-bar .l-btn")?.focus({ preventScroll: true });
+    abertoAntes = S.aberto;
+  }
+
+  function render() {
+    const foco = guardarFoco();
+    // The agenda's search box and comment boxes are rebuilt too: keep the caret where it was.
+    const ae = document.activeElement;
+    const caret = ae && /^(ag-|es-)/.test(ae.id || "") && /^(INPUT|TEXTAREA)$/.test(ae.tagName) ? { id: ae.id, a: ae.selectionStart, b: ae.selectionEnd } : null;
+    renderTudo();
+    restaurarFoco(foco);
+    const alvo = caret && document.getElementById(caret.id);
+    if (alvo && document.activeElement !== alvo) { alvo.focus({ preventScroll: true }); try { alvo.setSelectionRange(caret.a, caret.b); } catch (e) {} }
+  }
+  // Every past edition of every section, in one select at the foot of the page.
+  function renderVersoes() {
+    const box = document.getElementById("versoes");
+    if (!box) return;
+    const grupos = [
+      ["Boletins do dia", "dia", S.dias, (x) => `Boletim de ${rotuloBoletim(x)}`, "hoje"],
+      ["Revistas da semana", "sem", S.semanas, (x) => `Semana de ${fmtPeriodo(x.inicio, x.fim)}`, "noticias"],
+      ["Música", "mus", S.edicoes, (x) => `Música nº ${str(x.numero)} · ${str(x.mes)}`, "musica"],
+      ["Cinema", "cine", S.cine_edicoes, (x) => `Cinema nº ${str(x.numero)} · ${str(x.mes)}`, "filmes"],
+      ["Livros", "liv", S.livro_edicoes, (x) => `Livros nº ${str(x.numero)} · ${str(x.mes)}`, "livros"],
+    ].filter((g) => arr(g[2]).length);
+    if (!grupos.length) { box.replaceChildren(); return; }
+    const ir = (v) => {
+      const [k, id] = [v.slice(0, v.indexOf(":")), v.slice(v.indexOf(":") + 1)];
+      const g = grupos.find((x) => x[1] === k);
+      if (!g) return;
+      if (k === "dia") S.selDia = id; else if (k === "sem") S.selSem = id; else if (k === "mus") { S.sel = id; S.filtro = "tudo"; }
+      else S.selRev[k === "cine" ? "cinema" : "livros"] = id;
+      trocarAba(g[4]);
+      window.scrollTo(0, 0);
+    };
+    const sel = h("select", { id: "versoes-sel", "aria-label": "Edições anteriores", onchange: (e) => { if (e.target.value) ir(e.target.value); } },
+      h("option", { value: "" }, "Escolha uma edição…"),
+      grupos.map(([rot, k, lista, nome]) => h("optgroup", { label: rot }, arr(lista).map((x) => h("option", { value: `${k}:${x._id}` }, nome(x))))));
+    box.replaceChildren(h("div", { class: "versoes" }, h("h4", { class: "mono" }, "Edições anteriores"),
+      h("p", null, "Todas as edições continuam guardadas. Escolha uma para abrir na aba dela."), sel));
+  }
+  function renderTudo() {
+    if (S.aba === "estante") atualizarEstanteLocal();
+    renderLeitura();
+    renderVersoes();
+    if (!S.hashLido && S.carregou && S.itens.length) {
+      S.hashLido = true;
+      let k = ""; try { k = decodeURIComponent(location.hash.slice(1)); } catch (e) {}
+      if (k && acharEntrada(k)) { S.aberto = k; renderLeitura(); }
+    }
+    const main = document.getElementById("main");
+    const y = window.scrollY;
+    main.replaceChildren();
+    const sel = document.getElementById("edicao-sel");
+    if (S.falhou) {
+      main.append(h("div", { class: "wrap estado" }, h("h3", null, "revista fora do ar"), h("p", null, "Não consegui carregar as edições. Recarregue a página em alguns instantes.")));
+      return;
+    }
+    renderAbas();
+    document.body.dataset.sec = S.aba;
+    document.title = S.aba === "inicio" ? "Faixa Oculta" : ABAS.find(([k]) => k === S.aba)?.[1] + " · Faixa Oculta";
+    document.getElementById("chips").hidden = S.aba !== "musica";
+    if (S.aba !== "musica") {
+      document.getElementById("edsel-wrap").hidden = true;
+      const s = semanaAtual();
+      const dd = diaAtual();
+      document.getElementById("edline").textContent = S.aba === "hoje" && dd ? `Boletim de ${rotuloBoletim(dd)}` : S.aba === "agenda" ? "Agenda do Rio" : S.aba === "arquivo" ? "Arquivo" : S.aba === "diario" ? "Diário das idas" : S.aba === "estante" ? (S.esAberto ? "Página do item" : "Estante") : S.aba === "melhores" ? (S.obraAberta ? "Página da obra" : "Melhores do ano")
+        : (S.aba === "noticias" || S.aba === "temas") && s ? `Semana de ${fmtPeriodo(s.inicio, s.fim)}` : "Edição do mês";
+      if (S.aba === "inicio") {
+        document.getElementById("edline").textContent = dd ? fmtData(dd.data) : "";
+        main.append(capaDaRevista());
+        return;
+      }
+      const partes = S.obraAberta ? blocoObra() : S.aba === "estante" && S.esAberto ? blocoEstantePag() : S.aba === "diario" ? blocoDiario() : S.aba === "hoje" ? blocoHoje() : S.aba === "agenda" ? blocoAgenda() : S.aba === "arquivo" ? blocoArquivo() : S.aba === "melhores" ? blocoMelhores() : S.aba === "estante" ? [...blocoEstante(), blocoFila()] : S.aba === "noticias" ? blocoNoticias() : S.aba === "temas" ? blocoTemas()
+        : S.aba === "filmes" ? blocoRevista(REVISTAS.cinema, () => blocoCultura(["filme", "serie"], "filmes e séries", "Poucos e curtos, para caber na semana.", ["Quero ver", "Vi"]))
+        : blocoRevista(REVISTAS.livros, () => blocoCultura(["livro"], "livros", "Livros curtos, de ficção e não ficção.", ["Quero ler", "Li"]));
+      main.append(...partes.filter(Boolean));
+      window.scrollTo(0, y);
+      return;
+    }
+    if (!S.carregou) {
+      main.append(h("div", { class: "wrap estado" }, h("h3", null, "abrindo a edição"), h("p", null, "A capa, os lançamentos e os guias aparecem aqui assim que o arquivo da revista responder.")));
+      return;
+    }
+    if (!S.edicoes.length) {
+      main.append(h("div", { class: "wrap estado" }, h("h3", null, "nenhuma edição ainda"), h("p", null, "Quando a primeira edição for publicada, a capa, os lançamentos e os guias aparecem aqui.")));
+      return;
+    }
+    // Edition selector
+    document.getElementById("edsel-wrap").hidden = S.edicoes.length < 2;
+    if (sel.options.length !== S.edicoes.length) {
+      sel.replaceChildren(...S.edicoes.map((e) => h("option", { value: e._id }, `Nº ${str(e.numero)} · ${str(e.mes)}`)));
+    }
+    const ed = S.edicoes.find((e) => e._id === S.sel) || S.edicoes[0];
+    S.sel = ed._id; sel.value = ed._id;
+    document.getElementById("edline").textContent = `Nº ${str(ed.numero)} · ${str(ed.mes)}`;
+
+    const itensEd = S.itens.filter((i) => i.edicao === ed._id).sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0));
+    const guiasEd = new Map(S.guias.filter((g) => g.edicao === ed._id).map((g) => [g._id, g]));
+    const destaque = itensEd.find((i) => i.destaque);
+    const layout = Array.isArray(ed.layout) ? ed.layout : [];
+
+    renderChips(itensEd, guiasEd);
+    const f = S.filtro;
+    if (f === "fila") { main.append(blocoFila()); return; }
+
+    if (f === "tudo") {
+      const capas = [], toc = [];
+      let nD = 0, nG = 0, k = 0;
+      if (destaque) capas.push({ a: destaque, capa: true });
+      for (const b of layout) {
+        if (b.tipo === "secao") {
+          k++;
+          const l = itensEd.filter((i) => i.secao === b.secao && !i.destaque);
+          nD += l.length;
+          l.forEach((a) => capas.push({ a }));
+          toc.push({ n: secaoNum(k), titulo: (SECOES[b.secao] || {}).titulo || b.secao, id: b.secao });
+        } else if (b.tipo === "guia" && guiasEd.get(b.id)) {
+          const g = guiasEd.get(b.id);
+          nG++; nD += arr(g.albuns).length;
+          arr(g.albuns).forEach((a) => capas.push({ a }));
+          toc.push({ n: "◆", titulo: str(g.titulo), id: g._id, guia: true });
+        }
+      }
+      if (destaque) nD++;
+      if (ed.aprofundamento) toc.push({ n: "◆", titulo: "Em profundidade", id: "profundo-musica", guia: true });
+      main.append(banner({ nome: "música", numero: str(ed.numero), mes: str(ed.mes).toLowerCase(), capas, toc, quadrado: true, playlist: ed.playlist,
+        ouvirTudo: botaoOuvirTudo(capas.map((c) => c.a)),
+        stats: [plural(nD, "disco", "discos"), nG ? plural(nG, "guia", "guias") : ""].filter(Boolean).join(" · ") }));
+    }
+    if (f === "tudo") { const c = blocoCapa(ed, destaque); if (c) main.append(c); const pr = blocoProfundo(ed, "musica"); if (pr) main.append(pr); const p = blocoPerfil(ed); if (p) main.append(p); }
+    let n = 0;
+    for (const bloco of layout) {
+      if (bloco.tipo === "secao") {
+        n++;
+        if (f !== "tudo" && f !== bloco.secao) continue;
+        const lista = itensEd.filter((i) => i.secao === bloco.secao && !(f === "tudo" && i.destaque));
+        main.append(blocoSecao(bloco.secao, lista, n));
+      } else if (bloco.tipo === "guia") {
+        const g = guiasEd.get(bloco.id);
+        if (!g || (f !== "tudo" && f !== "guias")) continue;
+        main.append(blocoGuia(g));
+      }
+    }
+    window.scrollTo(0, y);
+  }
+
+  function renderChips(itensEd, guiasEd) {
+    const wrap = document.getElementById("chips");
+    // Same list as "Minha fila", so agenda marks (radar:*) and stale keys don't inflate the count.
+    const nFila = listaFila().length;
+    const defs = [["tudo", "Edição inteira", null]];
+    for (const k of Object.keys(SECOES)) { const c = itensEd.filter((i) => i.secao === k).length; if (c) defs.push([k, SECOES[k].chip, c]); }
+    if (guiasEd.size) defs.push(["guias", "Guias", guiasEd.size]);
+    defs.push(["fila", "Minha fila", nFila]);
+    wrap.replaceChildren(...defs.map(([k, label, c]) => h("button", {
+      class: "chip", type: "button", "aria-pressed": String(S.filtro === k),
+      onclick: () => { S.filtro = k; try { localStorage.setItem("fo-filtro", k); } catch (e) {} render(); window.scrollTo({ top: document.querySelector(".nav").offsetTop, behavior: "smooth" }); },
+    }, k === "fila" ? h("span", { class: "dot", "aria-hidden": "true" }) : null, label, c != null ? h("span", { class: "n" }, c) : null)));
+  }
+
+  // Per-viewer marks: one write at a time.
+  let gravando = Promise.resolve();
+  // marcas_em records when each mark changed, so the radar sync can tell which side is newer.
+  function marcar(key, valor) {
+    const novo = { ...S.marcas };
+    const em = { ...S.marcasEm, [key]: new Date().toISOString() };
+    if (valor) novo[key] = valor; else delete novo[key];
+    if (S.modo === "site") {
+      S.marcas = novo; S.marcasEm = em;
+      try { localStorage.setItem("fo-marcas", JSON.stringify(novo)); localStorage.setItem("fo-marcas-em", JSON.stringify(em)); } catch (e) {}
+      render();
+      sincronizarLocal();
+      ghAgendar();
+      return;
+    }
+    if (!S.db || !S.uid) return;
+    S.marcas = novo; S.marcasEm = em;
+    render();
+    gravarEstado();
+  }
+  function avaliar(key, valor) {
+    const novo = { ...S.aval }, em = { ...S.avalEm, [key]: new Date().toISOString() };
+    if (valor) novo[key] = valor; else delete novo[key];
+    S.aval = novo; S.avalEm = em;
+    if (S.modo === "site") {
+      try { localStorage.setItem("fo-aval", JSON.stringify(novo)); localStorage.setItem("fo-aval-em", JSON.stringify(em)); } catch (e) {}
+      render();
+      sincronizarLocal();
+      ghAgendar();
+      return;
+    }
+    if (!S.db || !S.uid) return;
+    render();
+    gravarEstado();
+  }
+  // The GitHub site keeps marks and ratings in this browser only. To reach the routines they go to claude.ai:
+  // the site copies a code, the claude.ai page pastes it and merges (newer timestamp wins).
+  function estadoSync() { return { fo: 1, marcas: S.marcas, marcas_em: S.marcasEm, avaliacoes: S.aval, avaliacoes_em: S.avalEm, atualizado: new Date().toISOString() }; }
+  function codigoSync() { return JSON.stringify(estadoSync()); }
+  function salvarLocal() {
+    try {
+      localStorage.setItem("fo-marcas", JSON.stringify(S.marcas)); localStorage.setItem("fo-marcas-em", JSON.stringify(S.marcasEm));
+      localStorage.setItem("fo-aval", JSON.stringify(S.aval)); localStorage.setItem("fo-aval-em", JSON.stringify(S.avalEm));
+    } catch (e) {}
+  }
+  function importarSync(txt) {
+    let o; try { o = JSON.parse(txt); } catch (e) { return "Código inválido."; }
+    if (!o || o.fo !== 1) return "Código inválido.";
+    mesclar(o);
+    if (S.modo === "site") return "Só funciona dentro do claude.ai.";
+    gravarEstado(); render();
+    return "Marcações e avaliações importadas.";
+  }
+  // Newer timestamp wins, key by key, so two devices (or the site and claude.ai) never erase each other's marks.
+  function mesclar(o) {
+    if (!o || typeof o !== "object") return;
+    const obj = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
+    const juntar = (cur, curEm, nov, novEm) => {
+      const out = { ...cur }, em = { ...curEm };
+      for (const k of new Set([...Object.keys(obj(nov)), ...Object.keys(obj(novEm))])) {
+        if (str(obj(novEm)[k]) >= str(em[k])) { if (obj(nov)[k]) out[k] = obj(nov)[k]; else delete out[k]; em[k] = str(obj(novEm)[k]) || new Date().toISOString(); }
+      }
+      return [out, em];
+    };
+    [S.marcas, S.marcasEm] = juntar(S.marcas, S.marcasEm, o.marcas, o.marcas_em);
+    [S.aval, S.avalEm] = juntar(S.aval, S.avalEm, o.avaliacoes, o.avaliacoes_em);
+  }
+  // On the GitHub site, marks and ratings are also written to estado.json in a private repo, through the GitHub API,
+  // with a fine-grained token that lives only in this browser (never in the page's code). The routines read that file.
+  const GH = { cfg: null, sha: null, timer: null, status: "" };
+  try { const c = JSON.parse(localStorage.getItem("fo-gh") || "null"); if (c && c.repo && c.token) GH.cfg = c; } catch (e) {}
+  const b64 = (s) => { let bin = ""; new TextEncoder().encode(s).forEach((x) => { bin += String.fromCharCode(x); }); return btoa(bin); };
+  const unb64 = (s) => new TextDecoder().decode(Uint8Array.from(atob(str(s).replace(/\s/g, "")), (c) => c.charCodeAt(0)));
+  const ghUrl = () => `https://api.github.com/repos/${GH.cfg.repo}/contents/estado.json`;
+  const ghHead = () => ({ Authorization: `Bearer ${GH.cfg.token}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" });
+  const hora = () => new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  async function ghLer() {
+    if (S.modo !== "site" || !GH.cfg) return;
+    try {
+      const r = await fetch(ghUrl(), { headers: ghHead(), cache: "no-store" });
+      if (r.status === 404) { GH.sha = null; GH.status = "Ligado. O arquivo nasce na primeira marcação."; render(); return; }
+      if (!r.ok) throw new Error(`erro ${r.status}`);
+      const j = await r.json();
+      GH.sha = j.sha;
+      mesclar(JSON.parse(unb64(j.content)));
+      salvarLocal();
+      GH.status = `Sincronizado com o GitHub às ${hora()}.`;
+    } catch (e) { GH.status = `Não consegui ler do GitHub (${e.message}). Confira o repositório e o token.`; }
+    render();
+  }
+  function ghAgendar() { if (privada || S.modo !== "site" || !GH.cfg) return; clearTimeout(GH.timer); GH.timer = setTimeout(() => ghGravar(false), 2500); }
+  async function ghGravar(repetiu) {
+    if (!GH.cfg) return;
+    const corpo = { message: "Marcações e avaliações da revista", content: b64(JSON.stringify(estadoSync(), null, 1)) };
+    if (GH.sha) corpo.sha = GH.sha;
+    try {
+      const r = await fetch(ghUrl(), { method: "PUT", headers: { ...ghHead(), "Content-Type": "application/json" }, body: JSON.stringify(corpo) });
+      if ((r.status === 409 || r.status === 422) && !repetiu) { await ghLer(); return ghGravar(true); }
+      if (!r.ok) throw new Error(`erro ${r.status}`);
+      GH.sha = (await r.json()).content.sha;
+      GH.status = `Gravado no GitHub às ${hora()}.`;
+    } catch (e) { GH.status = `Não consegui gravar no GitHub (${e.message}). As marcações continuam neste navegador.`; }
+    render();
+  }
+  function blocoGitHub() {
+    if (S.modo !== "site") return null;
+    if (GH.cfg) return h("div", { class: "sync-box" }, h("p", null, h("b", null, "Gravando no GitHub: "), str(GH.cfg.repo), ". ", GH.status),
+      h("div", { class: "acts" }, h("button", { class: "ler", type: "button", onclick: () => ghLer() }, "Sincronizar agora"),
+        h("button", { class: "ler", type: "button", onclick: () => { try { localStorage.removeItem("fo-gh"); } catch (e) {} GH.cfg = null; GH.sha = null; GH.status = ""; render(); } }, "Desligar neste navegador")));
+    const repo = h("input", { type: "text", placeholder: "usuário/repositório-privado", "aria-label": "Repositório (dono/nome)", style: "width:100%;max-width:420px" });
+    const tok = h("input", { type: "password", placeholder: "github_pat_…", "aria-label": "Token do GitHub", autocomplete: "off", style: "width:100%;max-width:420px" });
+    return h("details", { class: "sync-box", open: !!GH.status || null }, h("summary", null, "Gravar marcações e avaliações no GitHub (para as rotinas lerem)"),
+      h("p", null, "Use um repositório privado só para isso e um token fine-grained com acesso apenas a ele (Contents: read and write). O token fica guardado só neste navegador."),
+      h("p", null, repo), h("p", null, tok),
+      h("button", { class: "ler", type: "button", onclick: async () => {
+        const c = { repo: str(repo.value).trim(), token: str(tok.value).trim() };
+        if (!/^[\w.-]+\/[\w.-]+$/.test(c.repo) || c.token.length < 20) { GH.status = "Preencha o repositório (dono/nome) e o token."; render(); return; }
+        GH.cfg = c; try { localStorage.setItem("fo-gh", JSON.stringify(c)); } catch (e) {}
+        await ghLer(); if (GH.cfg) ghGravar(false);
+      } }, "Ligar"), GH.status ? h("p", { class: "mono", role: "status" }, GH.status) : null);
+  }
+  // The TMDB key (film posters), pasted by the reader. On claude.ai it goes to data/users/<uid>/segredos, private to him;
+  // on the GitHub site, with the GitHub sync on, to segredos.json in the private repo. Never into the page's code.
+  async function ghPut(caminho, obj, mensagem) {
+    const url = `https://api.github.com/repos/${GH.cfg.repo}/contents/${caminho}`;
+    let sha = null;
+    const r0 = await fetch(url, { headers: ghHead(), cache: "no-store" });
+    if (r0.ok) sha = (await r0.json()).sha;
+    else if (r0.status !== 404) throw new Error(`erro ${r0.status}`);
+    const corpo = { message: mensagem, content: b64(JSON.stringify(obj, null, 1)) };
+    if (sha) corpo.sha = sha;
+    const r = await fetch(url, { method: "PUT", headers: { ...ghHead(), "Content-Type": "application/json" }, body: JSON.stringify(corpo) });
+    if (!r.ok) throw new Error(`erro ${r.status}`);
+  }
+  async function salvarChave(valor, msg) {
+    const k = str(valor).trim();
+    if (!/^[A-Za-z0-9._-]{20,400}$/.test(k)) { msg.textContent = "Isso não parece uma chave do TMDB. Copie de novo e tente."; return; }
+    const doc = { tmdb: k, em: new Date().toISOString() };
+    try {
+      if (S.modo === "site") {
+        if (!GH.cfg) { msg.textContent = "Neste site, ligue antes a gravação no GitHub (acima), ou faça isto pela revista no claude.ai."; return; }
+        await ghPut("segredos.json", doc, "Chave do TMDB");
+      } else {
+        if (!S.db || !S.uid) { msg.textContent = "Entre no claude.ai para salvar."; return; }
+        await S.db.doc(`data/users/${S.uid}/segredos`).set(doc);
+      }
+      msg.textContent = `Chave salva (termina em …${k.slice(-4)}). As rotinas passam a usá-la para buscar pôsteres.`;
+    } catch (e) { msg.textContent = `Não consegui salvar (${(e && e.message) || e}).`; }
+  }
+  function blocoChaves() {
+    if (!S.podeMarcar) return null;
+    const campo = h("input", { type: "password", placeholder: "API Key ou API Read Access Token do TMDB", autocomplete: "off", "aria-label": "Chave da API do TMDB", style: "width:100%;max-width:420px" });
+    const msg = h("p", { class: "mono", role: "status" });
+    const colar = async () => {
+      try {
+        const t = await navigator.clipboard.readText();
+        campo.value = str(t).trim();
+        msg.textContent = campo.value ? "Colado. Agora toque em Salvar." : "A área de transferência está vazia.";
+      } catch (e) { msg.textContent = "O navegador não deixou ler a área de transferência. Cole no campo (Ctrl+V, ou toque e segure) e toque em Salvar."; }
+    };
+    return h("details", { class: "sync-box" }, h("summary", null, "Chave do TMDB para os pôsteres de filmes"),
+      h("p", null, "Copie a chave em themoviedb.org, em Settings → API (vale a API Key ou o API Read Access Token), e toque em Colar. Ela fica guardada só para você e as rotinas a usam para buscar pôsteres."),
+      h("p", null, campo),
+      h("div", { class: "acts" },
+        h("button", { class: "ler", type: "button", onclick: colar }, "Colar"),
+        h("button", { class: "ler", type: "button", onclick: () => salvarChave(campo.value, msg) }, "Salvar")),
+      msg);
+  }
+  function blocoSync() {
+    if (privada) return h("p",{class:"cred"},"Banco privado neste Mac · Pedidos processados diariamente às 13h07.");
+    if (!S.podeMarcar) return null;
+    if (S.modo === "site") {
+      const n = Object.keys(S.aval).length + Object.keys(S.marcas).length;
+      return h("div", null, blocoGitHub(), h("details", { class: "sync-box" }, h("summary", null, "Levar marcações e avaliações deste navegador para o claude.ai"),
+        h("p", null, `Neste site elas ficam só neste navegador (${n} agora). Para a revista aprender com elas, copie o código e cole na mesma área da revista no claude.ai.`),
+        h("button", { class: "ler", type: "button", onclick: (e) => { const t = codigoSync(); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => { e.target.textContent = "Código copiado"; }, () => { window.prompt("Copie o código:", t); }); } }, "Copiar código")));
+    }
+    const ta = h("textarea", { "aria-label": "Código copiado do site" });
+    const msg = h("p", { class: "mono", role: "status" });
+    return h("details", { class: "sync-box" }, h("summary", null, "Trazer marcações e avaliações do site do GitHub"),
+      h("p", null, "No site, abra Minha fila, toque em Copiar código e cole aqui."), ta,
+      h("button", { class: "ler", type: "button", onclick: () => { msg.textContent = importarSync(ta.value); } }, "Importar"), msg);
+  }
+  // Comments on agenda items ({key: {texto, em}}), stored next to the marks; an empty text clears the radar's note.
+  function comentar(key, texto) {
+    const novo = { ...S.comentarios, [key]: { texto: str(texto), em: new Date().toISOString() } };
+    if (S.modo === "site") {
+      S.comentarios = novo;
+      sincronizarLocal();
+      try { localStorage.setItem("fo-comentarios", JSON.stringify(novo)); } catch (e) {}
+      render();
+      return;
+    }
+    if (!S.db || !S.uid) return;
+    S.comentarios = novo;
+    render();
+    gravarEstado();
+  }
+  // The whole estado doc is written each time, so marks, comments, visits and notes never overwrite each other.
+  function gravarEstado() {
+    gravando = gravando.then(() => S.db.doc(`data/users/${S.uid}/estado`).set({ marcas: S.marcas, marcas_em: S.marcasEm, avaliacoes: S.aval, avaliacoes_em: S.avalEm, comentarios: S.comentarios,
+      idas_mod: S.idasMod, idas_del: S.idasDel, notas_novas: S.notasNovas, atualizado: new Date().toISOString() }))
+      .catch((e) => { if (e && e.code === "invalid_argument") { S.podeMarcar = false; render(); } });
+  }
+
+  function snapList(col, alvo, ordenar) {
+    S.db.collection(col).onSnapshot((snap) => {
+      S[alvo] = snap.docs.map((d) => ({ ...d.data(), _id: d.id }));
+      if (ordenar) S[alvo].sort(ordenar);
+      S.loaded[alvo] = true;
+      indices = null; idxLeituras = null; idxCons = null;
+      if (alvo === "edicoes") S.carregou = true;
+      render();
+    }, () => {});
+  }
+
+  try { const f = localStorage.getItem("fo-filtro"); if (f) S.filtro = f; const a = localStorage.getItem("fo-aba"); if (ABAS.some(([k]) => k === a)) S.aba = a; } catch (e) {}
+  try { const ho = decodeURIComponent(location.hash.slice(1)); if (ho.startsWith("obra/")) { S.obraAberta = ho.slice(5); S.aba = "melhores"; S.hashLido = true; } else if (ho.startsWith("estante/")) { S.esAberto = ho.slice(8); S.aba = "estante"; S.hashLido = true; } } catch (e) {}
+  try { let hsh = rotaAtual(); if (hsh === "temas") hsh = "noticias"; if (ABAS.some(([k]) => k === hsh)) { S.aba = hsh; S.hashLido = true; } } catch (e) {}
+  renderAbas();
+  document.getElementById("dlg-ida").addEventListener("close", aposFecharEditor);
+  const dlg = document.getElementById("leitura");
+  dlg.addEventListener("close", () => { if (S.aberto) { S.aberto = null; abertoAntes = null; voltarAoOpener(); } });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && dlg.open) { e.preventDefault(); fecharLeitura(); } });
+  let colsAgora = nColsAgenda();
+  window.addEventListener("resize", () => { const n = nColsAgenda(); if (n !== colsAgora) { colsAgora = n; if (S.aba === "agenda") render(); } });
+  window.addEventListener("hashchange", () => {
+    let ho = ""; try { ho = decodeURIComponent(location.hash.slice(1)); } catch (e) {}
+    if (ho.startsWith("obra/")) { if (S.aberto) fecharLeitura(); S.obraAberta = ho.slice(5); S.aba = "melhores"; render(); window.scrollTo(0, 0); return; }
+    if (ho.startsWith("estante/")) { if (S.aberto) fecharLeitura(); S.esAberto = ho.slice(8); S.aba = "estante"; render(); window.scrollTo(0, 0); return; }
+    if (S.obraAberta) { S.obraAberta = null; trocarAba(rotaAtual()); return; }
+    if (S.esAberto) { S.esAberto = null; trocarAba(rotaAtual()); return; }
+    let k = rotaAtual(); if (k === "temas") k = "noticias"; if (k !== S.aba && ABAS.some(([a]) => a === k)) { if (S.aberto) fecharLeitura(); trocarAba(k); } });
+  document.getElementById("dock-fechar").addEventListener("click", () => { pararFila(); tocando.url = null; document.getElementById("dock-frame").replaceChildren(); desenharPlayer(); render(); });
+  document.getElementById("dock-ant").addEventListener("click", () => proxFila(-1));
+  document.getElementById("dock-prox").addEventListener("click", () => proxFila(1));
+  document.getElementById("dock-tam").addEventListener("click", () => { tocando.grande = !tocando.grande; desenharPlayer(); });
+  dlg.addEventListener("keydown", (e) => {
+    if (e.target.closest("input,select,textarea")) return;
+    if (e.key === "ArrowRight") dlg.querySelector('[aria-label="Próxima obra"]:not(:disabled)')?.click();
+    if (e.key === "ArrowLeft") dlg.querySelector('[aria-label="Obra anterior"]:not(:disabled)')?.click();
+  });
+  document.getElementById("edicao-sel").addEventListener("change", (e) => { S.sel = e.target.value; S.filtro = "tudo"; render(); window.scrollTo(0, 0); });
+
+  // Outside claude.ai (the GitHub site) the page reads one static bundle and keeps marks in this browser.
+  // A API existe apenas na prévia privada. Na edição pública, o armazenamento é do navegador.
+  const privada = location.origin === "http://127.0.0.1:8765";
+  const headersLocais = {"X-Revista":"local", "Content-Type":"application/json"};
+  function bancoLocal(docs) {
+    const nomes = {consumidos:"consumidos", obras:"obras", agenda_pedidos:"agPedidos"};
+    function carregar(col) {
+      S[nomes[col]] = Object.entries(docs[col]).map(([id, item]) => ({...item.data, _id:id}));
+    }
+    Object.keys(nomes).forEach(carregar);
+    return {
+      doc(caminho) {
+        const [colecao,id] = caminho.split("/");
+        const itens = docs[colecao];
+        const original = itens[id];
+        async function set(data) {
+          const version = original?.version || 0;
+          const resposta = await fetch("api/documento", {
+            method:"POST", headers:headersLocais, keepalive:true,
+            body:JSON.stringify({colecao,id,version,data})
+          });
+          if (!resposta.ok) throw new Error("Recarregue a revista para sincronizar.");
+          if (data === null) delete itens[id];
+          else itens[id] = {data,version:version+1};
+          if (nomes[colecao]) carregar(colecao);
+        }
+        return {get:() => ({exists:!!original, data:()=>original?.data}), set,
+          update:campos => set({...original?.data,...campos}), delete:()=>set(null)};
+      }
+    };
+  }
+  function sincronizarLocal() {
+    if (!privada || !S.db) return;
+    gravando = gravando.then(async () => {
+      const ref = S.db.doc("estado/estado");
+      const antigo = ref.get().data();
+      await ref.set({...antigo,...estadoSync(),comentarios:S.comentarios,idas_mod:S.idasMod,
+        idas_del:S.idasDel,notas_novas:S.notasNovas,noticias_salvas:S.noticiasSalvas,
+        detalhes_locais:S.detalhesLocais});
+    }).catch(() => {
+      document.getElementById("aviso-local").hidden = false;
+    });
+  }
+  async function carregarPrivado() {
+    const r = await fetch("api/privado", {headers:headersLocais});
+    if (!r.ok) throw new Error("Banco indisponível");
+    const {docs,agenda,fotos} = await r.json();
+    S.db = bancoLocal(docs);
+    S.agenda = {...S.agenda,...agenda};
+    for (const id of fotos) urlsLocais.set(id,"api/fotos/"+id);
+    const estado = docs.estado.estado.data;
+    mesclar(estado);
+    const combinar = (base,local,campo) => {
+      const saida = {...base};
+      for (const [id,v] of Object.entries(local)) {
+        if (!saida[id] || str(v[campo]) >= str(saida[id][campo])) saida[id]=v;
+      }
+      return saida;
+    };
+    S.comentarios = combinar(estado.comentarios,S.comentarios,"em");
+    S.idasMod = combinar(estado.idas_mod,S.idasMod,"atualizadoEm");
+    S.idasDel = {...estado.idas_del,...S.idasDel};
+    S.notasNovas = [...new Map([...arr(estado.notas_novas),...S.notasNovas].map(n=>[n.id,n])).values()];
+    S.detalhesLocais = {...estado.detalhes_locais,...S.detalhesLocais};
+    S.noticiasSalvas = {...estado.noticias_salvas,...S.noticiasSalvas};
+  }
+
+  async function iniciarEstatico() {
+    try {
+      const r = await fetch(privada ? "api/catalogo" : "data/revista.json", { cache: "no-cache", headers: privada ? headersLocais : {} });
+      if (!r.ok) throw new Error(r.status);
+      const b = await r.json();
+      const lista = (o) => Object.entries(o || {}).filter(([,d])=>d && typeof d==="object").map(([id, d]) => ({ ...d, _id: id }));
+      if (b.leituras_externas) {
+        fetch("data/leituras.json").then(r => {
+          if (!r.ok) throw new Error();
+          return r.json();
+        }).then(noticias => {
+          S.leituras.push(...lista(noticias));
+          idxLeituras = null;
+          if (["hoje","noticias"].includes(S.aba)) render();
+        }).catch(() => { document.getElementById("aviso-leituras").hidden = false; });
+      }
+      S.edicoes = lista(b.edicoes).sort((a, c) => str(c.data).localeCompare(str(a.data)));
+      S.itens = lista(b.itens);
+      S.guias = lista(b.guias);
+      S.semanas = lista(b.semanas).sort((a, c) => str(c.fim).localeCompare(str(a.fim)));
+      S.cultura = lista(b.cultura);
+      S.dias = lista(b.dias).sort((a, c) => chaveDia(c).localeCompare(chaveDia(a)));
+      for (const c of COLS_REV) S[c] = lista(b[c]);
+      S.agenda = (b.agenda && b.agenda.atual) || null;
+      S.agArtistas = (b.agenda && b.agenda.artistas && b.agenda.artistas.mapa) || {};
+      S.agArtistasYT = (b.agenda && b.agenda.artistas && b.agenda.artistas.youtube) || {};
+      S.locais = (b.agenda && b.agenda.locais) || {};
+      S.loaded.agenda = true;
+      try { S.comentarios = JSON.parse(localStorage.getItem("fo-comentarios") || "{}") || {}; } catch (e) { S.comentarios = {}; }
+      try { S.marcasEm = JSON.parse(localStorage.getItem("fo-marcas-em") || "{}") || {}; } catch (e) { S.marcasEm = {}; }
+      const lerLS = (k, vazio) => { try { const v = JSON.parse(localStorage.getItem(k) || "null"); return v && typeof v === "object" && Array.isArray(v) === Array.isArray(vazio) ? v : vazio; } catch (e) { return vazio; } };
+      S.detalhesLocais = lerLS("fo-estante-detalhes", {});
+      S.idasMod = lerLS("fo-idas-mod", {}); S.idasDel = lerLS("fo-idas-del", {}); S.notasNovas = lerLS("fo-notas-novas", []);
+      for (const k of ["edicoes", "itens", "guias", "semanas", "cultura", "dias", ...COLS_REV]) S.loaded[k] = true;
+      S.carregou = true;
+      S.modo = "site";
+      try { S.assets = await fotosLocais(); } catch { S.assets = null; }
+      S.podeMarcar = true;
+      try { S.marcas = JSON.parse(localStorage.getItem("fo-marcas") || "{}") || {}; } catch (e) { S.marcas = {}; }
+      const antigos = lerLS("faixa-oculta-estante", []);
+      if (antigos.length && !lerLS("fo-migrada", {}).ok) {
+        for (const salvo of antigos) {
+          const id = str(salvo).split("/").slice(1).join("/");
+          if (id && !S.marcas[id] && !S.marcasEm[id]) S.marcas[id] = "quero";
+        }
+        try {
+          localStorage.setItem("fo-marcas", JSON.stringify(S.marcas));
+          localStorage.setItem("fo-migrada", JSON.stringify({ ok: true }));
+        } catch {}
+      }
+      S.aval = lerLS("fo-aval", {}); S.avalEm = lerLS("fo-aval-em", {});
+      S.noticiasSalvas = lerLS("faixa_noticias_salvas", {});
+      if (privada) {
+        try { await carregarPrivado(); }
+        catch { document.getElementById("aviso-local").hidden = false; }
+      }
+    } catch (e) { S.falhou = true; }
+    render();
+    checarDeepLinkConvite();
+    if (GH.cfg && !privada) ghLer();
+  }
+
+  (async () => {
+    const db = window.claude?.use ? await window.claude.use("db") : null;
+    if (!db) { await iniciarEstatico(); return; }
+    S.db = db;
+    snapList("edicoes", "edicoes", (a, b) => str(b.data).localeCompare(str(a.data)));
+    snapList("itens", "itens");
+    snapList("guias", "guias");
+    snapList("semanas", "semanas", (a, b) => str(b.fim).localeCompare(str(a.fim)));
+    snapList("cultura", "cultura");
+    snapList("dias", "dias", (a, b) => chaveDia(b).localeCompare(chaveDia(a)));
+    for (const c of COLS_REV) snapList(c, c);
+    db.doc("agenda/atual").onSnapshot((d) => { S.agenda = d.exists ? d.data() : null; S.loaded.agenda = true; indices = null; render(); }, () => { S.loaded.agenda = true; render(); });
+    db.doc("agenda/locais").onSnapshot((d) => { S.locais = d.exists ? d.data() : {}; render(); }, () => {});
+    db.collection("agenda_pedidos").onSnapshot((snap) => { S.agPedidos = snap.docs.map((d) => ({ ...d.data(), _id: d.id })); render(); }, () => {});
+    try { S.assets = await window.claude.use("assets"); } catch (e) { S.assets = null; }
+    db.doc("agenda/artistas").onSnapshot((s) => { const a = s.data() || {}; S.agArtistas = a.mapa || {}; S.agArtistasYT = a.youtube || {}; render(); }, () => {});
+    const user = await window.claude.use("user");
+    const uid = user ? await user.id() : null;
+    if (uid) {
+      S.uid = uid; S.podeMarcar = true;
+      db.doc(`data/users/${uid}/estado`).onSnapshot((d) => {
+        const e = (d.exists && d.data()) || {}, obj = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
+        S.marcas = obj(e.marcas); S.marcasEm = obj(e.marcas_em); S.aval = obj(e.avaliacoes); S.avalEm = obj(e.avaliacoes_em); S.comentarios = obj(e.comentarios);
+        S.idasMod = obj(e.idas_mod); S.idasDel = obj(e.idas_del); S.notasNovas = Array.isArray(e.notas_novas) ? e.notas_novas : [];
+        render();
+      }, () => {});
+    }
+    render();
+    checarDeepLinkConvite();
+  })();
+})();
