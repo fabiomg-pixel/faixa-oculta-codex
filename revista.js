@@ -13,6 +13,7 @@
     cinema: {
       ed: "cine_edicoes", it: "cine_itens", gu: "cine_guias", lista: "filmes", nome: "cinema",
       secoes: {
+        curtas: { titulo: "sessão dupla", sub: "Dois curtas para procurar nos festivais. Consulte a ficha de cada filme." },
         cartaz: { titulo: "nos cinemas", sub: "Lançamentos: em cartaz ou estreando nos próximos dias." },
         achados: { titulo: "achados no streaming", sub: "Filmes bons que já estão nas plataformas e talvez tenham passado batido." },
         series: { titulo: "séries que acabam", sub: "Minisséries e séries limitadas: começo, meio e fim." },
@@ -791,7 +792,7 @@
   // Cartão de nota do boletim (nacional e imprensa internacional): texto, cobertura, análise, ações e fontes.
   function cardNota(n, bol, rot, d) {
     return h("article", { class: "d-nota" },
-      h("span", { class: "edt" }, str(n.editoria) || "Mundo"), rot ? h("span", { class: "mono", style: "float:right;font-size:var(--fs-xs);color:var(--muted)" }, rot) : null,
+      h("span", { class: "edt" }, n.curadoria==="Codex" ? n.editoria+" · Codex" : str(n.editoria) || "Mundo"), rot ? h("span", { class: "mono", style: "float:right;font-size:var(--fs-xs);color:var(--muted)" }, rot) : null,
       h("h3", null, str(n.titulo)),
       h("p", null, str(n.texto)),
       n.como_noticiaram ? h("details", { class: "d-cob" }, h("summary", null, "Como os veículos noticiaram"), h("p", null, str(n.como_noticiaram))) : null,
@@ -1000,6 +1001,38 @@
     });
   }
 
+  // A assinatura pertence à matéria, nunca à coleção importada inteira.
+  function escolhas(aba, edicao) {
+    const dia = aba === "inicio" ? S.dias[0] : diaAtual();
+    const musica = S.itens, filmes = S.cine_itens, livros = S.livro_itens;
+    const votos = [...musica,...filmes,...livros].filter(x => x.voto && x.ano_voto);
+    const ano = Math.max(...votos.map(x=>x.ano_voto));
+    const grupos = {
+      hoje:["Notícias",arr(dia?.notas),x=>abrirNota(x,dia)],
+      agenda:["Rio de Janeiro",arr(S.agenda?.eventos).filter(x=>x.fim>=hojeISO0()),x=>irParaEvento(x.id)],
+      musica:["Música",musica], filmes:["Cinema",filmes], livros:["Livros",livros],
+      melhores:["Melhores de "+ano,votos.filter(x=>x.ano_voto===ano)]
+    };
+    const inicio = aba==="inicio";
+    const secoes = Object.entries(grupos).flatMap(([k,[nome,lista,acao]])=>{
+      if (!inicio && k!==aba) return [];
+      const itens = lista.filter(x=>x.curadoria==="Codex" && (!edicao || x.edicao===edicao))
+        .sort((a,b)=>str(b.selecionado).localeCompare(str(a.selecionado)) || (a.ordem||0)-(b.ordem||0));
+      if(!itens.length) return [];
+      const abrir = acao || (x=>abrirLeitura(x._id));
+      return [h("div",{class:"fo-grupo"},
+        h("span",{class:"mono"},nome),
+        itens.slice(0,inicio?1:6).map(x=>h("button",{type:"button",onclick:()=>abrir(x)},
+          h("strong",null,x.album||x.titulo," ↗"),
+          !inicio && h("small",null,k==="melhores"?x.voto:k==="agenda"?x.local+" · até "+fmtData(x.fim):k==="hoje"?x.fontes?.[0]?.fonte:x.artista||x.autor))))];
+    });
+    if(!secoes.length) return null;
+    return h("section",{class:"fo-escolhas"+(inicio?" fo-inicio":"")},
+      h("div",{class:"mono fo-assina"},aba==="melhores"?"Votos da redação · Codex":"Curadoria Codex"),
+      h("div",{class:"fo-grade"},secoes),
+      aba==="melhores" && h("p",null,"Seleção editorial baseada nas fichas, sinopses e críticas citadas. Abaixo, as listas da imprensa seguem seus próprios critérios."));
+  }
+
   let destaque = 0;
   function capaDaRevista() {
     const pagina = h("div", {class:"wrap portada"});
@@ -1016,32 +1049,40 @@
       const obra = obras.find(i => i.destaque) || obras[0];
       return obra ? [{nome, obra, obras, atual, aba}] : [];
     });
+    const chamadas = selecao.flatMap(g=>{
+      const lista = g.aba==="musica"?S.itens:g.aba==="filmes"?S.cine_itens:S.livro_itens;
+      const obra = lista.filter(x=>x.edicao===g.atual._id && x.curadoria==="Codex" && acharEntrada(x._id)).sort((a,b)=>str(b.selecionado).localeCompare(str(a.selecionado)) || Number(!!b.voto)-Number(!!a.voto))[0];
+      return obra ? [{...g,obra}] : [];
+    }).concat(selecao);
     const painel = h("section", {class:"vitrine", "aria-label":"Destaques do mês"});
     function exibir(indice) {
-      destaque = (indice + selecao.length) % selecao.length;
-      const {nome, obra, atual, aba} = selecao[destaque];
-      const titulo = obra.artista || obra.titulo;
+      destaque = (indice + chamadas.length) % chamadas.length;
+      const {nome, obra, atual, aba} = chamadas[destaque];
+      const assinado = obra.curadoria==="Codex";
+      const titulo = assinado ? obra.album || obra.titulo : obra.artista || obra.titulo;
       const abrir = () => abrirLeitura(obra._id);
       painel.dataset.tipo = aba;
       const texto = h("div", {class:"chamada", "aria-live":"polite"},
-        h("span", {class:"rotulo"}, nome + "  /  " + atual.mes),
+        h("span", {class:"rotulo"}, nome + "  /  " + (assinado ? (obra.voto ? "Escolha do ano · Codex" : "Curadoria Codex") : atual.mes)),
         h("h2",null, titulo),
-        h("div",{class:"credito-capa"}, [obra.album || obra.autor, obra.genero].filter(Boolean).join("  ·  ")),
+        h("div",{class:"credito-capa"}, [assinado ? obra.artista || obra.autor : obra.album || obra.autor, obra.genero].filter(Boolean).join("  ·  ")),
         h("p",null, obra.olho || obra.texto),
         h("div", {class:"acoes-capa"},
-          h("button", {class:"primario", onclick:abrir}, "Ler resenha  ↗"),
+          h("button", {class:"primario", onclick:abrir}, assinado ? "Por que escolhi ↗" : "Ler resenha  ↗"),
           aba === "musica" ? botaoOuvir(obra) : botaoTrailer(obra)));
       const arte = h("button", {class:"arte", onclick:abrir, "aria-label":"Abrir " + (obra.album || titulo)},
-        h("img",{src:safeUrl(obra.capa), alt:obra.album || titulo}));
+        safeUrl(obra.capa) ? h("img",{src:safeUrl(obra.capa), alt:obra.album || titulo}) :
+          h("span",{class:"fo-cartaz","aria-hidden":"true"},h("span",null,"FO / "+obra.ano_voto),h("b",null,nome)));
       const trocar = (passo, rotulo, seta) => h("button", {"aria-label":rotulo, onclick:() => {
         exibir(destaque + passo);
         painel.querySelector('[aria-label="' + rotulo + '"]').focus({preventScroll:true});
       }}, seta);
       painel.replaceChildren(texto, arte, h("div",{class:"controle"},
-        trocar(-1,"Destaque anterior","←"), h("span",null, (destaque + 1) + " / " + selecao.length),
+        trocar(-1,"Destaque anterior","←"), h("span",null, (destaque + 1) + " / " + chamadas.length),
         trocar(1,"Próximo destaque","→")));
     }
     if (selecao.length) { exibir(destaque); pagina.append(painel); }
+    const lista = escolhas("inicio"); if(lista) pagina.append(lista);
     const boletim = S.dias[0], semana = S.semanas[0];
     function manchete(aba, nome, data, titulo) {
       return h("button", {class:"manchete", onclick:() => {
@@ -1869,7 +1910,7 @@
         ev.porque ? h("p", { class: "ag-porque" }, str(ev.porque)) : null,
         ev.sobre ? h("p", { class: "ag-sobre" + (info ? "" : " clamp") }, str(ev.sobre)) : null,
         info ? blocoMetricas(ev) : null,
-        link || ev.fonte ? h("p", { class: "ag-links" }, link ? h("a", { href: link, target: "_blank", rel: "noopener" }, "Programação e ingressos") : null, ev.fonte ? h("span", { class: "fonte" }, `Fonte: ${str(ev.fonte)}`) : null) : null,
+        link || ev.fonte ? h("p", { class: "ag-links" }, link ? h("a", { href: link, target: "_blank", rel: "noopener" }, "Programação e ingressos") : null, ev.fonte ? h("span", { class: "fonte" }, `${ev.curadoria==="Codex"?"Curadoria Codex · ":""}Fonte: ${str(ev.fonte)}`) : null) : null,
         refsDoEvento(ev),
         linkRevista(...arr(ev.artistas), ev.titulo),
         marcas,
@@ -3441,12 +3482,12 @@
       h("div", { class: "wrap l-hero" },
         h("div", { class: cfg ? "l-capa poster" : "l-capa" }, cfg ? capaObra(a) : capa(a)),
         h("div", { style: "min-width:0" },
-          h("div", { class: "kicker mono" }, `${ctx} · Nº ${str(ed.numero)}`),
+          h("div", { class: "kicker mono" }, `${ctx} · Nº ${str(ed.numero)}${a.curadoria==="Codex"?" · Curadoria Codex":""}`),
           h("h2", null, nome),
           h("p", { class: "l-alb" }, subt),
           a.olho ? h("p", { class: "l-olho" }, h("span", { class: "dot", "aria-hidden": "true" }), h("span", null, str(a.olho))) : null)),
       h("div", { class: "wrap" }, h("div", { class: "l-corpo" },
-        h("div", { class: /^[\s"'“‘«(\[]/.test(resenha[0] || "") ? "l-texto sem-cap" : "l-texto" }, resenha.length ? resenha.map((p) => h("p", null, p))
+        h("div", { class: /^[\s"'“‘«(\[]/.test(resenha[0] || "") ? "l-texto sem-cap" : "l-texto" }, a.voto && h("p",{class:"fo-voto"},a.voto), resenha.length ? resenha.map((p) => h("p", null, p))
           : [h("p", null, str(a.texto || a.nota || "")), h("p", { class: "l-sem" }, "O texto completo entra na próxima atualização.")]),
         h("aside", { class: "l-aside" },
           ficha.length ? h("div", null, h("h4", null, "Ficha"), h("dl", { class: "ficha" }, ficha.flatMap(([k, v]) => [h("dt", null, k), h("dd", null, str(v))]))) : null,
@@ -3544,6 +3585,11 @@
       const partes = S.obraAberta ? blocoObra() : S.aba === "estante" && S.esAberto ? blocoEstantePag() : S.aba === "diario" ? blocoDiario() : S.aba === "hoje" ? blocoHoje() : S.aba === "agenda" ? blocoAgenda() : S.aba === "arquivo" ? blocoArquivo() : S.aba === "melhores" ? blocoMelhores() : S.aba === "estante" ? [...blocoEstante(), blocoFila()] : S.aba === "noticias" ? blocoNoticias() : S.aba === "temas" ? blocoTemas()
         : S.aba === "filmes" ? blocoRevista(REVISTAS.cinema, () => blocoCultura(["filme", "serie"], "filmes e séries", "Poucos e curtos, para caber na semana.", ["Quero ver", "Vi"]))
         : blocoRevista(REVISTAS.livros, () => blocoCultura(["livro"], "livros", "Livros curtos, de ficção e não ficção.", ["Quero ler", "Li"]));
+      if(!S.obraAberta && !(S.aba==="hoje" && S.filtroSalvas)){
+        const cfg = S.aba==="filmes"?REVISTAS.cinema:S.aba==="livros"?REVISTAS.livros:null;
+        const bloco = escolhas(S.aba,cfg?edicaoRevista(cfg).ed?._id:null);
+        if(bloco) main.append(h("div",{class:"wrap"},bloco));
+      }
       main.append(...partes.filter(Boolean));
       window.scrollTo(0, y);
       return;
@@ -3575,6 +3621,8 @@
     if (f === "fila") { main.append(blocoFila()); return; }
 
     if (f === "tudo") {
+      const bloco = escolhas("musica",ed._id);
+      if(bloco) main.append(h("div",{class:"wrap"},bloco));
       const capas = [], toc = [];
       let nD = 0, nG = 0, k = 0;
       if (destaque) capas.push({ a: destaque, capa: true });
