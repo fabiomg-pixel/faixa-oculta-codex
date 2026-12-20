@@ -107,11 +107,12 @@
     const leitor=h("dialog",{class:"br-leitor","aria-label":"Leitura de PDF"});
     function ler(url,titulo,origem){
       const quadro=h("iframe",{title:titulo,referrerpolicy:"no-referrer",src:url});
-      leitor.replaceChildren(h("div",{class:"br-acoes"},h("button",{onclick:()=>leitor.close()},"← Banca"),h("strong",null,titulo),origem),url.startsWith("https:")?"Se a prévia pedir login, abra no Drive. O visualizador pode iniciar na primeira página.":"",quadro);
-      leitor.onclose=()=>{leitor.replaceChildren();if(url.startsWith("blob:"))URL.revokeObjectURL(url)};
-      leitor.showModal();
+      leitor.replaceChildren(h("div",{class:"br-acoes"},h("button",{onclick:()=>leitor.close()},"← Banca"),h("strong",null,titulo),origem),quadro);
+      leitor.onclose=()=>{leitor.replaceChildren();if(url.startsWith("blob:"))URL.revokeObjectURL(url.split("#")[0])};
+      if(!leitor.open)leitor.showModal();
     }
-    const selecionar=h("button",{class:"br-destaque",onclick:()=>abrirArquivo.click()},"Abrir índice ou PDF");
+    let paginaLocal=1;
+    const selecionar=h("button",{class:"br-destaque",onclick:()=>{paginaLocal=1;abrirArquivo.click()}},"Abrir índice ou PDF");
     const limpar=h("button",{onclick:()=>{
       try{localStorage.removeItem(chaveBanca)}catch{aviso.textContent="O navegador bloqueou a remoção. Confira os dados do site.";return}
       ++requisicaoBanca;acessoBanca="";colecaoBanca=null;guardar.checked=false;acessoRapido();limpar.hidden=true;
@@ -131,7 +132,7 @@
       try{
         if((await file.slice(0,5).text())==="%PDF-"){
           const url=URL.createObjectURL(new Blob([file],{type:"application/pdf"}));
-          ler(url,file.name,ext(url,"Abrir em outra aba ↗"));return;
+          ler(url+"#page="+paginaLocal,file.name+" · p. "+paginaLocal,ext(url+"#page="+paginaLocal,"Abrir em outra aba ↗"));return;
         }
         if(file.size>12000000)throw Error();
         colecaoBanca=validarBanca(await file.text());aviso.textContent="";limpar.hidden=false;
@@ -159,27 +160,40 @@
           return h("article",null,link);
         })));
     }
+    const principais=new Set("O Globo|O Estado de S. Paulo|Folha de S.Paulo|Valor Econômico|Correio Braziliense|The Times UK|The Guardian|The Observer|The New York Times|The Washington Post|Financial Times|Le Monde|Los Angeles Times|The Independent|The Daily Telegraph|Boston Globe|Chicago Tribune".split("|"));
     function montar(){
       if(!colecaoBanca){acessoRapido();return;}
       opcoes.open=false;
-      const areas={arquivo:"Todas",jornais:"Jornais",semana:"Semanais",mensais:"Mensais",internacional:"Internacionais",leitor:"No Leitor"};
+      const areas={arquivo:"Em destaque",jornais:"Jornais",semana:"Semanais",mensais:"Mensais",internacional:"Internacionais",leitor:"No Leitor"};
       const tipo=h("select",{"aria-label":"Publicação"},Object.entries(areas).map(([v,t])=>h("option",{value:v},t)));
       tipo.value=Object.hasOwn(areas,p.get("secao"))?p.get("secao"):"arquivo";
       const q=h("input",{type:"search",placeholder:"Buscar veículo ou matéria","aria-label":"Buscar veículo ou matéria",value:p.get("q")||""});
       const ate=h("input",{type:"date",value:p.get("ate")||"","aria-label":"Edições até"});
       const grade=h("div",{class:"br-grade"}), total=h("p",{"aria-live":"polite"});
       const normal=s=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+      const hoje=new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Sao_Paulo"}).format(new Date());
       const ver=(e,n)=>{
-        if(!e.driveId)return;
-        const base="https://drive.google.com/file/d/"+e.driveId;
-        ler(base+"/preview#page="+n,e.nome+" · "+fmtData(e.data)+" · p. "+n,ext(base+"/view","Abrir no Drive ↗"));
+        const url=e.driveId?"https://drive.google.com/file/d/"+e.driveId+"/view#page="+n:drive(e.busca);
+        const local=h("button",{onclick:()=>{paginaLocal=n;abrirArquivo.click()}},"Escolher PDF do dispositivo");
+        leitor.replaceChildren(h("div",{class:"br-acoes"},h("button",{onclick:()=>leitor.close()},"← Banca"),h("strong",null,e.nome+" · "+fmtData(e.data)+" · p. "+n)),
+          h("p",null,"O Drive abre em outra aba e pode começar na página 1. Para ir à página "+n+", selecione o PDF da edição neste dispositivo."),
+          h("div",{class:"br-acoes"},ext(url,"Abrir no Drive ↗"),local));
+        if(!leitor.open)leitor.showModal();
       };
       function listar(){
+        const data=ate.value||hoje;
+        const nomes=new Set();
+        const atuais=colecaoBanca.slice().sort((a,b)=>b.data.localeCompare(a.data)).filter(e=>{
+          if(e.data>data||nomes.has(e.nome))return false;
+          if(e.tipo==="jornais"&&(e.data!==data||!principais.has(e.nome)))return false;
+          nomes.add(e.nome);
+          return true;
+        });
         const termo=normal(q.value.trim());
-        const items=colecaoBanca.filter(e=>(!ate.value||e.data<=ate.value)&&
+        const items=atuais.filter(e=>
           (tipo.value==="arquivo"||tipo.value===e.tipo||tipo.value==="internacional"&&e.internacional||tipo.value==="leitor"&&e.path)&&
           (!termo||normal(e.nome).includes(termo)||e.indice.some(m=>normal(m[1]).includes(termo))));
-        total.textContent=items.length ? items.length+" de "+colecaoBanca.length+" edições" : "Nenhuma edição encontrada. Tente outra data ou publicação.";
+        total.textContent=items.length ? "Jornais de "+fmtData(data)+" · Revistas mais recentes · "+items.length+(items.length===1?" edição":" edições") : "Nenhuma edição encontrada. Tente outra data ou publicação.";
         grade.replaceChildren(...items.map(e=>{
           const matches=e.indice.filter(m=>!termo||normal(m[1]).includes(termo));
           const pag=h("input",{type:"number",min:1,max:9999,"aria-label":"Página de "+e.nome,value:matches.length&&termo?matches[0][0]:1});
@@ -193,15 +207,15 @@
           const principal=ext(url,"Ler edição ↗");
           principal.className="br-linha";
           principal.setAttribute("aria-label","Ler "+e.nome+" de "+fmtData(e.data)+" no Drive");
-          principal.replaceChildren(h("span",{class:"mono"},fmtData(e.data)+" · "+areas[e.tipo]),
-            h("h3",null,e.nome),h("span",{class:"br-ler"},"Ler edição ↗"));
+          principal.replaceChildren(/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(e.banner||"")?h("img",{class:"br-banner",alt:"",src:e.banner,loading:"lazy"}):h("div",{class:"br-marca"},e.nome),h("span",{class:"mono"},fmtData(e.data)+" · "+areas[e.tipo]),
+            h("h3",null,e.banner?e.nome:""),h("span",{class:"br-ler"},"Ler edição ↗"));
           return h("article",null,principal,
             h("details",null,h("summary",null,matches.length?"Matérias e opções de leitura":"Outras opções"),
-              h("div",{class:"br-acoes"},h("label",null,"Página ",pag),e.driveId&&h("button",{onclick:()=>ver(e,pagina())},"Prévia"),externo),
-              matches.map(([n,t])=>h("button",{onclick:()=>{pag.value=n;atualizar();ver(e,n)}},"p. "+n+" · "+t))));
+              h("div",{class:"br-acoes"},h("label",null,"Página ",pag),h("button",{onclick:()=>ver(e,pagina())},"Ler página"),externo),
+              matches.map(([n,t])=>h("a",{class:"br-materia",target:"_blank",rel:"noopener noreferrer",href:url+"#page="+n,onclick:()=>{pag.value=n;atualizar()}},"p. "+n+" · "+t+" ↗"))));
         }));
       }
-      caixa.replaceChildren(h("div",{class:"br-filtros"},q,tipo,h("label",null,"Até ",ate)),total,grade);
+      caixa.replaceChildren(h("div",{class:"br-filtros"},q,tipo,h("label",null,"Data ",ate)),total,grade);
       q.oninput=tipo.onchange=ate.onchange=listar;listar();
       if(p.has("edicao")){
         const e=colecaoBanca.find(x=>x.id===p.get("edicao"));
