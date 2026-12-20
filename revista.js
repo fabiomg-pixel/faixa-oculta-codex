@@ -111,8 +111,28 @@
       leitor.onclose=()=>{leitor.replaceChildren();if(url.startsWith("blob:"))URL.revokeObjectURL(url.split("#")[0])};
       if(!leitor.open)leitor.showModal();
     }
-    let paginaLocal=1;
-    const selecionar=h("button",{class:"br-destaque",onclick:()=>{paginaLocal=1;abrirArquivo.click()}},"Abrir índice ou PDF");
+    let importarNoLeitor=null;
+    function pdfDoLeitor(id,bytes){
+      return new Promise((resolve,reject)=>{
+        const pedido=indexedDB.open("estante-leitor",1);
+        pedido.onupgradeneeded=()=>{
+          if(!pedido.result.objectStoreNames.contains("livros"))pedido.result.createObjectStore("livros");
+        };
+        pedido.onerror=()=>reject(pedido.error);
+        pedido.onsuccess=()=>{
+          const banco=pedido.result;
+          const gravar=bytes!==undefined;
+          try{
+            const transacao=banco.transaction("livros",gravar?"readwrite":"readonly");
+            const arquivos=transacao.objectStore("livros");
+            const operacao=gravar?arquivos.put(bytes,id):arquivos.getKey(id);
+            transacao.oncomplete=()=>{banco.close();resolve(gravar||operacao.result===id)};
+            transacao.onabort=()=>{banco.close();reject(transacao.error)};
+          }catch(erro){banco.close();reject(erro)}
+        };
+      });
+    }
+    const selecionar=h("button",{class:"br-destaque",onclick:()=>{importarNoLeitor=null;abrirArquivo.click()}},"Abrir índice ou PDF");
     const limpar=h("button",{onclick:()=>{
       try{localStorage.removeItem(chaveBanca)}catch{aviso.textContent="O navegador bloqueou a remoção. Confira os dados do site.";return}
       ++requisicaoBanca;acessoBanca="";colecaoBanca=null;guardar.checked=false;acessoRapido();limpar.hidden=true;
@@ -129,15 +149,30 @@
     abrirArquivo.onchange=async()=>{
       const file=abrirArquivo.files[0];abrirArquivo.value="";
       if(!file)return;
+      const destino=importarNoLeitor;
+      importarNoLeitor=null;
       try{
+        if(destino){
+          if((await file.slice(0,5).text())!=="%PDF-")throw Error("Arquivo inválido");
+          const bytes=await file.arrayBuffer();
+          await pdfDoLeitor(destino.edicao.id,bytes);
+          location.assign(destino.url);
+          return;
+        }
         if((await file.slice(0,5).text())==="%PDF-"){
           const url=URL.createObjectURL(new Blob([file],{type:"application/pdf"}));
-          ler(url+"#page="+paginaLocal,file.name+" · p. "+paginaLocal,ext(url+"#page="+paginaLocal,"Abrir em outra aba ↗"));return;
+          ler(url,file.name,ext(url,"Abrir em outra aba ↗"));return;
         }
         if(file.size>12000000)throw Error();
         colecaoBanca=validarBanca(await file.text());aviso.textContent="";limpar.hidden=false;
         salvar();montar();
-      }catch{aviso.textContent="Escolha o arquivo Banca - Faixa Oculta.json ou um PDF válido."}
+      }catch{
+        if(destino){
+          const erro=leitor.querySelector(".br-erro-leitor");
+          if(erro)erro.textContent="Não foi possível guardar o arquivo no Leitor. Confira se selecionou um PDF e se o navegador permite armazenamento local.";
+          return;
+        }
+aviso.textContent="Escolha o arquivo Banca - Faixa Oculta.json ou um PDF válido."}
     };
     const atalhos=h("div",{class:"br-acoes br-atalhos"},
       ext(drive('type:folder "Faixa Oculta PDFs"'),"Pasta no Drive ↗"),
@@ -175,23 +210,33 @@
       const urlDrive=e=>e.driveId?"https://drive.google.com/file/d/"+e.driveId+"/view":drive('type:pdf "'+e.busca+'"');
       function urlLeitor(e,n){
         return "https://fabiomg-pixel.github.io/leitor/#"+new URLSearchParams({
-          "abrir-pdf":e.id,repo:"fabiomg-pixel/faixa-oculta-estado",ref:"pdfs",path:e.path,
+          "abrir-pdf":e.id,repo:"fabiomg-pixel/faixa-oculta-estado",ref:"pdfs",path:e.path||"local/"+e.id+".pdf",
           pag:String(n),titulo:e.nome+" ("+e.data+")",grande:"1",drive:urlDrive(e)
         });
       }
       function acaoLeitura(e,n,label){
-        return e.path?ext(urlLeitor(e,n),label):h("button",{type:"button",onclick:()=>ver(e,n)},label);
+        return e.path?ext(urlLeitor(e,n),label):h("button",{type:"button",onclick:()=>abrirPdfNaBanca(e,n)},label);
       }
       function abrirLeitura(e,n){
         if(e.path)location.assign(urlLeitor(e,n));
+        else abrirPdfNaBanca(e,n);
+      }
+      async function abrirPdfNaBanca(e,n){
+        const url=urlLeitor(e,n);
+        const temArquivo=await pdfDoLeitor(e.id).catch(()=>false);
+        if(!raiz.isConnected)return;
+        if(temArquivo)location.assign(url);
         else ver(e,n);
       }
       const ver=(e,n)=>{
         const url=urlDrive(e);
-        const local=h("button",{onclick:()=>{paginaLocal=n;abrirArquivo.click()}},"Escolher PDF do dispositivo");
+        const local=h("button",{onclick:()=>{
+          importarNoLeitor={edicao:e,url:urlLeitor(e,n)};
+          abrirArquivo.click();
+        }},"Adicionar PDF ao Leitor");
         leitor.replaceChildren(h("div",{class:"br-acoes"},h("button",{onclick:()=>leitor.close()},"← Banca"),h("strong",null,e.nome+" · "+fmtData(e.data)+" · p. "+n)),
-          h("p",null,"Para ler a página "+n+" na Banca, selecione o PDF da edição. Se precisar do arquivo, abra o original no Drive."),
-          h("div",{class:"br-acoes"},ext(url,"Abrir no Drive ↗"),local));
+          h("p",null,"Se necessário, baixe o PDF pelo Drive. Adicione o arquivo uma vez neste navegador para abrir esta e outras páginas no Leitor."),
+          h("div",{class:"br-acoes"},ext(url,"Abrir no Drive ↗"),local,h("p",{role:"status",class:"br-erro-leitor"})));
         if(!leitor.open)leitor.showModal();
       };
       function listar(){
@@ -217,7 +262,7 @@
           const principal=acaoLeitura(e,inicio,"Ler edição");
           const paginaEscolhida=acaoLeitura(e,pagina(),"Ler página");
           if(e.path)pag.oninput=()=>{paginaEscolhida.href=urlLeitor(e,pagina())};
-          else paginaEscolhida.onclick=()=>ver(e,pagina());
+          else paginaEscolhida.onclick=()=>abrirPdfNaBanca(e,pagina());
           principal.className="br-linha";
           principal.setAttribute("aria-label","Ler "+e.nome+" de "+fmtData(e.data));
           principal.replaceChildren(/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(e.banner||"")?h("img",{class:"br-banner",alt:"",src:e.banner,loading:"lazy"}):h("span",{class:"br-marca"},e.nome),h("span",{class:"mono"},fmtData(e.data)+" · "+areas[e.tipo]),
