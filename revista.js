@@ -53,15 +53,35 @@
     return bancaLocal ? enderecoBanca+"?"+p : "#banca?"+p;
   }
   function linkBanca(secao,label,ate="",q=""){
-    return h("a",{class:"ler",href:destinoBanca({secao,ate,q}),target:"_blank",rel:"noopener noreferrer"},label);
+    return h("a",{class:"ler",href:destinoBanca({secao,ate,q}),target:acessoBanca?"_self":"_blank",rel:"noopener noreferrer"},label);
   }
   function paginaBanca(f){
     const pag=Number(f?.pagina_pdf);
     if(!/^pdf-[a-z0-9-]+-\d{4}-\d\d-\d\d$/.test(f?.banca_id)||!Number.isInteger(pag)||pag<1)return null;
-    return h("a",{class:"ler",href:destinoBanca({secao:"arquivo",edicao:f.banca_id,pag}),target:"_blank",rel:"noopener noreferrer"},"Ler no PDF · pág. "+pag+" ↗");
+    return h("a",{class:"ler",href:destinoBanca({secao:"arquivo",edicao:f.banca_id,pag}),target:acessoBanca?"_self":"_blank",rel:"noopener noreferrer"},"Ler no PDF · pág. "+pag+" ↗");
   }
   const chaveBanca="fo-banca-v1";
   let colecaoBanca=null;
+  // O fragmento existe só no navegador. O acesso pessoal não vai para localStorage.
+  let acessoBanca="",requisicaoBanca=0;
+  function receberAcesso(){
+    if(!location.hash.startsWith("#banca?"))return false;
+    const params=new URLSearchParams(location.hash.slice(7));
+    if(!params.has("acesso"))return false;
+    acessoBanca=params.get("acesso")||"invalido";
+    params.delete("acesso");
+    history.replaceState(null,"","#banca"+(params.size?"?"+params:""));
+    colecaoBanca=null;
+    return true;
+  }
+  receberAcesso();
+  async function abrirIndicePessoal(acesso,bytes){
+    if(!/^[A-Za-z0-9_-]{43}$/.test(acesso))throw Error();
+    const raw=Uint8Array.from(atob(acesso.replace(/-/g,"+").replace(/_/g,"/")+"="),c=>c.charCodeAt(0));
+    const key=await crypto.subtle.importKey("raw",raw,"AES-GCM",false,["decrypt"]);
+    const conteudo=await crypto.subtle.decrypt({name:"AES-GCM",iv:bytes.slice(0,12)},key,bytes.slice(12));
+    return validarBanca(new TextDecoder().decode(conteudo));
+  }
   function validarBanca(txt){
     const dados=JSON.parse(txt);
     if(dados?.formato!=="faixa-oculta-1"||!Array.isArray(dados.edicoes)||!dados.edicoes.length||
@@ -79,7 +99,7 @@
     const caixa=h("div",{class:"br-lista"});
     const guardar=h("input",{type:"checkbox"});
     try{
-      const salvo=localStorage.getItem(chaveBanca);
+      const salvo=!acessoBanca && localStorage.getItem(chaveBanca);
       guardar.checked=!!salvo;
       if(!colecaoBanca&&salvo)colecaoBanca=validarBanca(salvo);
     }catch{}
@@ -94,7 +114,7 @@
     const selecionar=h("button",{class:"br-destaque",onclick:()=>abrirArquivo.click()},"Abrir índice ou PDF");
     const limpar=h("button",{onclick:()=>{
       try{localStorage.removeItem(chaveBanca)}catch{aviso.textContent="O navegador bloqueou a remoção. Confira os dados do site.";return}
-      colecaoBanca=null;guardar.checked=false;acessoRapido();limpar.hidden=true;
+      ++requisicaoBanca;acessoBanca="";colecaoBanca=null;guardar.checked=false;acessoRapido();limpar.hidden=true;
       aviso.textContent="Índice removido deste navegador.";
     }},"Remover índice");
     limpar.hidden=!colecaoBanca;
@@ -189,7 +209,30 @@
         else aviso.textContent="Edição ausente deste índice. Atualize a cópia pelo Drive.";
       }
     }
-    montar();return raiz;
+    if(acessoBanca){
+      opcoes.hidden=true;
+      const sair=h("button",{onclick:()=>{++requisicaoBanca;acessoBanca="";colecaoBanca=null;render()}},"Sair da Banca");
+      const atualizar=h("button",{onclick:carregar},"Atualizar");
+      atalhos.replaceChildren(atualizar,sair);
+      async function carregar(){
+        const chamada=++requisicaoBanca;
+        atualizar.disabled=true;
+        aviso.textContent="Abrindo sua biblioteca…";
+        try{
+          const r=await fetch("data/banca.bin",{cache:"no-store",credentials:"omit",referrerPolicy:"no-referrer"});
+          if(!r.ok)throw Error();
+          const lista=await abrirIndicePessoal(acessoBanca,await r.arrayBuffer());
+          if(chamada!==requisicaoBanca||!raiz.isConnected)return;
+          colecaoBanca=lista;
+          aviso.textContent="";
+          montar();
+        }catch{
+          if(chamada===requisicaoBanca)aviso.textContent="Não foi possível abrir o índice. Confira sua conexão e abra novamente o cartão pessoal.";
+        }finally{atualizar.disabled=false}
+      }
+      carregar();
+    }else montar();
+    return raiz;
   }
   function h(tag, attrs, ...kids) {
     const e = document.createElement(tag);
@@ -4062,6 +4105,7 @@
   let colsAgora = nColsAgenda();
   window.addEventListener("resize", () => { const n = nColsAgenda(); if (n !== colsAgora) { colsAgora = n; if (S.aba === "agenda") render(); } });
   window.addEventListener("hashchange", () => {
+    if(receberAcesso()){trocarAba("banca");return;}
     let ho = ""; try { ho = decodeURIComponent(location.hash.slice(1)); } catch (e) {}
     if (ho.startsWith("obra/")) { if (S.aberto) fecharLeitura(); S.obraAberta = ho.slice(5); S.aba = "melhores"; render(); window.scrollTo(0, 0); return; }
     if (ho.startsWith("estante/")) { if (S.aberto) fecharLeitura(); S.esAberto = ho.slice(8); S.aba = "estante"; render(); window.scrollTo(0, 0); return; }
