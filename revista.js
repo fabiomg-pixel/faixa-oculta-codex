@@ -172,11 +172,25 @@
       const grade=h("div",{class:"br-grade"}), total=h("p",{"aria-live":"polite"});
       const normal=s=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
       const hoje=new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Sao_Paulo"}).format(new Date());
+      const urlDrive=e=>e.driveId?"https://drive.google.com/file/d/"+e.driveId+"/view":drive('type:pdf "'+e.busca+'"');
+      function urlLeitor(e,n){
+        return "https://fabiomg-pixel.github.io/leitor/#"+new URLSearchParams({
+          "abrir-pdf":e.id,repo:"fabiomg-pixel/faixa-oculta-estado",ref:"pdfs",path:e.path,
+          pag:String(n),titulo:e.nome+" ("+e.data+")",grande:"1",drive:urlDrive(e)
+        });
+      }
+      function acaoLeitura(e,n,label){
+        return e.path?ext(urlLeitor(e,n),label):h("button",{type:"button",onclick:()=>ver(e,n)},label);
+      }
+      function abrirLeitura(e,n){
+        if(e.path)location.assign(urlLeitor(e,n));
+        else ver(e,n);
+      }
       const ver=(e,n)=>{
-        const url=e.driveId?"https://drive.google.com/file/d/"+e.driveId+"/view#page="+n:drive(e.busca);
+        const url=urlDrive(e);
         const local=h("button",{onclick:()=>{paginaLocal=n;abrirArquivo.click()}},"Escolher PDF do dispositivo");
         leitor.replaceChildren(h("div",{class:"br-acoes"},h("button",{onclick:()=>leitor.close()},"← Banca"),h("strong",null,e.nome+" · "+fmtData(e.data)+" · p. "+n)),
-          h("p",null,"O Drive abre em outra aba e pode começar na página 1. Para ir à página "+n+", selecione o PDF da edição neste dispositivo."),
+          h("p",null,"Para ler a página "+n+" na Banca, selecione o PDF da edição. Se precisar do arquivo, abra o original no Drive."),
           h("div",{class:"br-acoes"},ext(url,"Abrir no Drive ↗"),local));
         if(!leitor.open)leitor.showModal();
       };
@@ -196,30 +210,33 @@
         total.textContent=items.length ? "Jornais de "+fmtData(data)+" · Revistas mais recentes · "+items.length+(items.length===1?" edição":" edições") : "Nenhuma edição encontrada. Tente outra data ou publicação.";
         grade.replaceChildren(...items.map(e=>{
           const matches=e.indice.filter(m=>!termo||normal(m[1]).includes(termo));
-          const pag=h("input",{type:"number",min:1,max:9999,"aria-label":"Página de "+e.nome,value:matches.length&&termo?matches[0][0]:1});
-          const pagina=()=>Math.max(1,Math.min(9999,parseInt(pag.value,10)||1));
-          const url=e.driveId?"https://drive.google.com/file/d/"+e.driveId+"/view":drive('type:pdf "'+e.busca+'"');
-          const externo=e.path?ext("https://fabiomg-pixel.github.io/leitor/","Leitor ↗"):null;
-          function atualizar(){
-            if(externo)externo.href="https://fabiomg-pixel.github.io/leitor/#"+new URLSearchParams({"abrir-pdf":e.id,repo:"fabiomg-pixel/faixa-oculta-estado",ref:"pdfs",path:e.path,pag:pagina(),titulo:e.nome+" ("+e.data+")",grande:"1",drive:url});
-          }
-          pag.oninput=atualizar;atualizar();
-          const principal=ext(url,"Ler edição ↗");
+          const capa=e.id==="pdf-o-estado-de-s-paulo-2026-12-20"?5:1;
+          const inicio=matches.length&&termo?matches[0][0]:capa;
+          const pag=h("input",{type:"number",min:1,max:9999,"aria-label":"Página de "+e.nome,value:inicio});
+          const pagina=()=>Math.max(1,Math.min(9999,parseInt(pag.value,10)||capa));
+          const principal=acaoLeitura(e,inicio,"Ler edição");
+          const paginaEscolhida=acaoLeitura(e,pagina(),"Ler página");
+          if(e.path)pag.oninput=()=>{paginaEscolhida.href=urlLeitor(e,pagina())};
+          else paginaEscolhida.onclick=()=>ver(e,pagina());
           principal.className="br-linha";
-          principal.setAttribute("aria-label","Ler "+e.nome+" de "+fmtData(e.data)+" no Drive");
-          principal.replaceChildren(/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(e.banner||"")?h("img",{class:"br-banner",alt:"",src:e.banner,loading:"lazy"}):h("div",{class:"br-marca"},e.nome),h("span",{class:"mono"},fmtData(e.data)+" · "+areas[e.tipo]),
-            h("h3",null,e.banner?e.nome:""),h("span",{class:"br-ler"},e.driveId?"Ler edição ↗":"Buscar no Drive ↗"));
+          principal.setAttribute("aria-label","Ler "+e.nome+" de "+fmtData(e.data));
+          principal.replaceChildren(/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(e.banner||"")?h("img",{class:"br-banner",alt:"",src:e.banner,loading:"lazy"}):h("span",{class:"br-marca"},e.nome),h("span",{class:"mono"},fmtData(e.data)+" · "+areas[e.tipo]),
+            h("span",{class:"br-titulo"},e.banner?e.nome:""),h("span",{class:"br-ler"},"Ler edição"));
           return h("article",null,principal,
             h("details",null,h("summary",null,matches.length?"Matérias e opções de leitura":"Outras opções"),
-              h("div",{class:"br-acoes"},h("label",null,"Página ",pag),h("button",{onclick:()=>ver(e,pagina())},"Ler página"),externo),
-              matches.map(([n,t])=>h("a",{class:"br-materia",target:"_blank",rel:"noopener noreferrer",href:e.driveId?url+"#page="+n:url,onclick:()=>{pag.value=n;atualizar()}},"p. "+n+" · "+t+" ↗"))));
+              h("div",{class:"br-acoes"},h("label",null,"Página ",pag),paginaEscolhida,ext(urlDrive(e),"Original no Drive ↗")),
+              matches.map(([n,t])=>{
+                const link=acaoLeitura(e,n,"p. "+n+" · "+t);
+                link.className="br-materia";
+                return link;
+              })));
         }));
       }
       caixa.replaceChildren(h("div",{class:"br-filtros"},q,tipo,h("label",null,"Data ",ate)),total,grade);
       q.oninput=tipo.onchange=ate.onchange=listar;listar();
       if(p.has("edicao")){
         const e=colecaoBanca.find(x=>x.id===p.get("edicao"));
-        if(e)requestAnimationFrame(()=>{if(raiz.isConnected)ver(e,Math.max(1,parseInt(p.get("pag"),10)||1))});
+        if(e)requestAnimationFrame(()=>{if(raiz.isConnected)abrirLeitura(e,Math.max(1,parseInt(p.get("pag"),10)||1))});
         else aviso.textContent="Edição ausente deste índice. Atualize a cópia pelo Drive.";
       }
     }

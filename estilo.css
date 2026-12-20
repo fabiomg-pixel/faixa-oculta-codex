@@ -276,3 +276,8 @@ dialog{border-radius:12px}
 .br-marca{display:grid;place-items:center;font:700 28px/1.1 var(--serifa);text-align:center}
 .br-grade .br-materia{display:block;padding:12px 0;border-top:1px solid var(--rule);line-height:1.4}
 .br-grade h3:empty{margin:0 0 10px}
+
+.br-grade button.br-linha{width:100%;text-align:left;border:0;border-radius:0;background:none;color:var(--ink);font:inherit}
+.br-grade button.br-linha:hover,.br-grade button.br-linha:focus-visible{background:#f1ede9}
+.br-titulo{display:block;font:600 31px/1.05 var(--serifa);margin:12px 0 26px;overflow-wrap:anywhere}
+.br-titulo:empty{margin:0 0 10px}
