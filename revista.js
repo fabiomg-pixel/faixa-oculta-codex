@@ -45,6 +45,130 @@
   const DSEM = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 
   // DOM helper: text only, never HTML from data.
+  const bancaLocal = location.origin === "http://127.0.0.1:8765" ? "http://127.0.0.1:8766/" : "";
+  const enderecoBanca = bancaLocal || new URL("./",location.href).href;
+  ABAS.splice(3, 0, ["banca", "Banca"]);
+  function destinoBanca(args){
+    const p = new URLSearchParams(args);
+    return bancaLocal ? enderecoBanca+"?"+p : "#banca?"+p;
+  }
+  function linkBanca(secao,label,ate="",q=""){
+    return h("a",{class:"ler",href:destinoBanca({secao,ate,q}),target:"_blank",rel:"noopener noreferrer"},label);
+  }
+  function paginaBanca(f){
+    const pag=Number(f?.pagina_pdf);
+    if(!/^pdf-[a-z0-9-]+-\d{4}-\d\d-\d\d$/.test(f?.banca_id)||!Number.isInteger(pag)||pag<1)return null;
+    return h("a",{class:"ler",href:destinoBanca({secao:"arquivo",edicao:f.banca_id,pag}),target:"_blank",rel:"noopener noreferrer"},"Ler no PDF · pág. "+pag+" ↗");
+  }
+  const chaveBanca="fo-banca-v1";
+  let colecaoBanca=null;
+  function validarBanca(txt){
+    const dados=JSON.parse(txt);
+    if(dados?.formato!=="faixa-oculta-1"||!Array.isArray(dados.edicoes)||!dados.edicoes.length||
+      !dados.edicoes.every(e=>/^pdf-[a-z0-9-]+$/.test(e.id)&&typeof e.nome==="string"&&/^\d{4}-\d\d-\d\d$/.test(e.data)&&
+        (!e.driveId||/^[\w-]{15,100}$/.test(e.driveId))&&(!e.path||/^(jornais|revistas)\/\d{4}-\d\d-\d\d\/[a-z0-9-]+\.pdf$/.test(e.path))&&
+        Array.isArray(e.indice)&&e.indice.every(x=>Array.isArray(x)&&Number.isInteger(x[0])&&typeof x[1]==="string")))throw Error();
+    return dados.edicoes;
+  }
+  function bancaRemota(){
+    const p=new URLSearchParams(location.hash.split("?")[1]||"");
+    const ext=(url,txt)=>h("a",{href:url,target:"_blank",rel:"noopener noreferrer"},txt);
+    const drive=q=>"https://drive.google.com/drive/search?"+new URLSearchParams({q});
+    const raiz=h("section",{class:"wrap br-pagina"});
+    const aviso=h("p",{role:"status"});
+    const caixa=h("div",{class:"br-lista"});
+    const guardar=h("input",{type:"checkbox"});
+    try{
+      const salvo=localStorage.getItem(chaveBanca);
+      guardar.checked=!!salvo;
+      if(!colecaoBanca&&salvo)colecaoBanca=validarBanca(salvo);
+    }catch{}
+    const abrirArquivo=h("input",{type:"file",hidden:true,accept:".json,application/json,.pdf,application/pdf"});
+    const leitor=h("dialog",{class:"br-leitor","aria-label":"Leitura de PDF"});
+    function ler(url,titulo,origem){
+      const quadro=h("iframe",{title:titulo,referrerpolicy:"no-referrer",src:url});
+      leitor.replaceChildren(h("div",{class:"br-acoes"},h("button",{onclick:()=>leitor.close()},"← Banca"),h("strong",null,titulo),origem),url.startsWith("https:")?"Se a prévia pedir login, abra no Drive. O visualizador pode iniciar na primeira página.":"",quadro);
+      leitor.onclose=()=>{leitor.replaceChildren();if(url.startsWith("blob:"))URL.revokeObjectURL(url)};
+      leitor.showModal();
+    }
+    const selecionar=h("button",{class:"br-destaque",onclick:()=>abrirArquivo.click()},"Abrir índice ou PDF");
+    const limpar=h("button",{onclick:()=>{
+      try{localStorage.removeItem(chaveBanca)}catch{aviso.textContent="O navegador bloqueou a remoção. Confira os dados do site.";return}
+      colecaoBanca=null;guardar.checked=false;caixa.replaceChildren();limpar.hidden=true;
+      aviso.textContent="Índice removido deste navegador.";
+    }},"Remover índice");
+    limpar.hidden=!colecaoBanca;
+    function salvar(){
+      try{
+        if(guardar.checked&&colecaoBanca)localStorage.setItem(chaveBanca,JSON.stringify({formato:"faixa-oculta-1",edicoes:colecaoBanca}));
+        else localStorage.removeItem(chaveBanca);
+      }catch{guardar.checked=false;aviso.textContent="Confira o armazenamento do navegador. Não foi possível atualizar a cópia local."}
+    }
+    guardar.onchange=salvar;
+    abrirArquivo.onchange=async()=>{
+      const file=abrirArquivo.files[0];abrirArquivo.value="";
+      if(!file)return;
+      try{
+        if((await file.slice(0,5).text())==="%PDF-"){
+          const url=URL.createObjectURL(new Blob([file],{type:"application/pdf"}));
+          ler(url,file.name,ext(url,"Abrir em outra aba ↗"));return;
+        }
+        if(file.size>12000000)throw Error();
+        colecaoBanca=validarBanca(await file.text());aviso.textContent="";limpar.hidden=false;
+        salvar();montar();
+      }catch{aviso.textContent="Escolha o arquivo Banca - Faixa Oculta.json ou um PDF válido."}
+    };
+    raiz.append(h("div",{class:"br-topo"},h("div",null,h("span",{class:"rotulo"},"Biblioteca privada"),h("h2",null,"Banca"),
+      h("p",null,"Escolha um PDF ou abra “Banca - Faixa Oculta.json” na pasta Faixa Oculta PDFs do Drive. Para atualizar a lista, abra o índice mais recente.")),
+      h("div",null,h("div",{class:"br-acoes"},selecionar,abrirArquivo,ext(drive('"Banca - Faixa Oculta.json"'),"Localizar índice no Drive ↗")),
+      h("label",null,guardar," Lembrar o índice neste navegador"),h("div",{class:"br-acoes"},ext("https://fabiomg-pixel.github.io/leitor/","Leitor privado ↗"),ext(drive('"Faixa Oculta PDFs"'),"Pasta no Drive ↗"),limpar))),
+      aviso,caixa,leitor);
+    function montar(){
+      if(!colecaoBanca)return;
+      const areas={arquivo:"Todas",jornais:"Jornais",semana:"Semanais",mensais:"Mensais",internacional:"Internacionais",leitor:"No Leitor"};
+      const tipo=h("select",{"aria-label":"Publicação"},Object.entries(areas).map(([v,t])=>h("option",{value:v},t)));
+      tipo.value=Object.hasOwn(areas,p.get("secao"))?p.get("secao"):"arquivo";
+      const q=h("input",{type:"search",placeholder:"Buscar veículo ou matéria","aria-label":"Buscar veículo ou matéria",value:p.get("q")||""});
+      const ate=h("input",{type:"date",value:p.get("ate")||"","aria-label":"Edições até"});
+      const grade=h("div",{class:"br-grade"}), total=h("p",{"aria-live":"polite"});
+      const normal=s=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+      const ver=(e,n)=>{
+        if(!e.driveId)return;
+        const base="https://drive.google.com/file/d/"+e.driveId;
+        ler(base+"/preview#page="+n,e.nome+" · "+fmtData(e.data)+" · p. "+n,ext(base+"/view","Abrir no Drive ↗"));
+      };
+      function listar(){
+        const termo=normal(q.value.trim());
+        const items=colecaoBanca.filter(e=>(!ate.value||e.data<=ate.value)&&
+          (tipo.value==="arquivo"||tipo.value===e.tipo||tipo.value==="internacional"&&e.internacional||tipo.value==="leitor"&&e.path)&&
+          (!termo||normal(e.nome).includes(termo)||e.indice.some(m=>normal(m[1]).includes(termo))));
+        total.textContent=items.length+" de "+colecaoBanca.length+" edições";
+        grade.replaceChildren(...items.map(e=>{
+          const matches=e.indice.filter(m=>!termo||normal(m[1]).includes(termo));
+          const pag=h("input",{type:"number",min:1,max:9999,"aria-label":"Página de "+e.nome,value:matches.length&&termo?matches[0][0]:1});
+          const pagina=()=>Math.max(1,Math.min(9999,parseInt(pag.value,10)||1));
+          const url=e.driveId?"https://drive.google.com/file/d/"+e.driveId+"/view":drive(e.busca);
+          const externo=e.path?ext("https://fabiomg-pixel.github.io/leitor/","Leitor ↗"):null;
+          function atualizar(){
+            if(externo)externo.href="https://fabiomg-pixel.github.io/leitor/#"+new URLSearchParams({"abrir-pdf":e.id,repo:"fabiomg-pixel/faixa-oculta-estado",ref:"pdfs",path:e.path,pag:pagina(),titulo:e.nome+" ("+e.data+")",grande:"1",drive:url});
+          }
+          pag.oninput=atualizar;atualizar();
+          return h("article",null,h("span",{class:"mono"},fmtData(e.data)+" · "+areas[e.tipo]),
+            h("h3",null,e.nome),h("div",{class:"br-acoes"},e.driveId&&h("button",{onclick:()=>ver(e,pagina())},"Ler PDF"),ext(url,"Drive ↗"),externo),
+            h("label",null,"Página ",pag),matches.length?h("details",null,h("summary",null,"Índice · "+matches.length),
+            matches.map(([n,t])=>h("button",{onclick:()=>{pag.value=n;atualizar();ver(e,n)}},"p. "+n+" · "+t))):null);
+        }));
+      }
+      caixa.replaceChildren(h("div",{class:"br-filtros"},q,tipo,h("label",null,"Até ",ate)),total,grade);
+      q.oninput=tipo.onchange=ate.onchange=listar;listar();
+      if(p.has("edicao")){
+        const e=colecaoBanca.find(x=>x.id===p.get("edicao"));
+        if(e?.driveId)requestAnimationFrame(()=>{if(raiz.isConnected)ver(e,Math.max(1,parseInt(p.get("pag"),10)||1))});
+        else aviso.textContent="Edição ausente deste índice. Atualize a cópia pelo Drive.";
+      }
+    }
+    montar();return raiz;
+  }
   function h(tag, attrs, ...kids) {
     const e = document.createElement(tag);
     for (const [k, v] of Object.entries(attrs || {})) {
@@ -493,6 +617,7 @@
       h("div", { style: "min-width:0" },
         h("div", { class: "kicker mono" }, `Revista da semana · ${fmtPeriodo(s.inicio, s.fim)}`),
         seletorSemana(s),
+        linkBanca("semana", "Revistas na Banca ↗", s.fim),
         h("h2", null, str(s.titulo || "A semana")),
         h("div", { class: "panorama" }, h("p",null,str(arr(s.panorama)[0])), arr(s.panorama).length > 1 ? h("details",null,h("summary",null,"Continuar lendo o panorama"),arr(s.panorama).slice(1).map(p=>h("p",null,str(p)))) : null)),
       h("nav", { "aria-label": "Temas da semana", style: "min-width:0" },
@@ -509,6 +634,7 @@
         t.por_que_importa ? h("aside", { class: "importa" }, h("h4", { style: "margin-top:0" }, "Por que importa"), h("p", null, str(t.por_que_importa))) : null),
       arr(t.cobertura).length ? [h("h4", null, "Como cada um cobriu"), h("div", { class: "cob" }, arr(t.cobertura).map((c) => h("div", { class: "cob-card" },
         h("b", null, str(c.fonte)), h("span", { class: "cob-perfil mono" }, str(c.perfil)), h("p", null, str(c.enfoque)),
+        paginaBanca(c),
         leituraDe(c.url) ? h("button", { class: "ler", type: "button", onclick: () => abrirTexto(leituraDe(c.url)) }, "Ler aqui") : null,
         safeUrl(c.url) ? h("a", { href: safeUrl(c.url), target: "_blank", rel: "noopener" }, leituraDe(c.url) ? "Original ↗" : "Ler a matéria →") : null)))] : null,
       h("div", { class: "n-duo" },
@@ -781,7 +907,7 @@
       n.como_noticiaram ? [h("h4", { class: "mono" }, "Como os veículos noticiaram"), h("p", null, str(n.como_noticiaram))] : null,
       n.analise ? [h("h4", { class: "mono" }, "Análise"), h("p", null, str(n.analise))] : null,
       n.por_que_importa ? h("p", { class: "ponte" }, h("b", null, "Por que importa: "), str(n.por_que_importa)) : null,
-      arr(n.fontes).length ? h("ul", { class: "d-fontes" }, arr(n.fontes).map((f) => h("li", null, fonteLink(f.url, str(f.fonte)), f.perfil ? h("span", { class: "mono" }, ` · ${str(f.perfil)}`) : null))) : null,
+      arr(n.fontes).length ? h("ul", { class: "d-fontes" }, arr(n.fontes).map((f) => h("li", null, fonteLink(f.url, str(f.fonte)), paginaBanca(f), f.perfil ? h("span", { class: "mono" }, ` · ${str(f.perfil)}`) : null))) : null,
       h("div", { class: "d-nota-acts" },
         h("button", { class: `d-btn-salvar mono ${isNotaSalva(n, d) ? "salva" : ""}`, type: "button", onclick: () => { toggleSalvarNoticia(n, d); redesenhar(); } }, isNotaSalva(n, d) ? "✓ Salva" : "Salvar"),
         h("button", { class: "d-btn-ouvir-nota mono", type: "button", onclick: (e) => toggleVozNota(n, e.currentTarget) }, "Ouvir matéria")),
@@ -805,6 +931,7 @@
       h("div", { class: "d-rate" }, h("span", null, "Quer mais deste assunto?"), avaliacao(`nota:${str(bol._id || d._id)}:${str(n.id) || str(n.titulo)}`)),
       arr(n.fontes).length ? h("ul", { class: "d-fontes" }, arr(n.fontes).map((f) => h("li", null,
         fonteLink(f.url, str(f.fonte)), f.pais ? h("span", { class: "mono" }, ` · ${str(f.pais)}`) : null, f.perfil ? h("span", { class: "mono" }, ` · ${str(f.perfil)}`) : null,
+        paginaBanca(f),
         f.enfoque ? h("small", null, str(f.enfoque)) : null))) : null);
   }
 
@@ -861,6 +988,7 @@
         h("div", { class: "kicker mono" }, `${d.edicao === "noite" ? "Boletim da noite" : "Boletim diário"} · ${rotuloDia(d.data || d._id)}`),
         h("h2", null, str(d.titulo)),
         seletorEdicoes,
+        linkBanca("jornais", "Jornais na Banca ↗", d.data),
         d.resumo_dia ? h("p", { class: "lede" }, str(d.resumo_dia)) : null,
         h("button",{class:"ler ler-edicao",onclick:()=>abrirNota(notas[0],d),hidden:!notas.length},"Ler primeira matéria ↗")),
       indice);
@@ -934,12 +1062,12 @@
         n.por_que_importa ? h("p", { class: "ponte" }, h("b", null, "Por que importa: "), str(n.por_que_importa)) : null,
         arr(n.jornais).length ? h("ul", { class: "d-fontes" }, arr(n.jornais).map((f) => h("li", null,
           h("b", null, str(f.jornal)), f.pagina ? h("span", { class: "mono" }, ` · p. ${str(f.pagina)}`) : null,
-          f.enfoque ? h("small", null, str(f.enfoque)) : null))) : null))) : null,
+          paginaBanca(f), f.enfoque ? h("small", null, str(f.enfoque)) : null))) : null))) : null,
       j.contraste ? h("div", { class: "jr-contraste" }, h("h4", null, "Onde os jornais divergem"), h("p", null, str(j.contraste))) : null,
       arr(j.leitura).length ? h("div", { class: "jr-leitura" }, h("h4", null, "Vale ler inteiro no PDF"),
         h("ul", { class: "estante" }, arr(j.leitura).map((l) => h("li", null, h("span", { class: "tp" }, str(l.jornal)),
-          h("span", null, str(l.titulo)), h("small", null, [l.pagina ? `p. ${str(l.pagina)}` : "", str(l.nota)].filter(Boolean).join(" · ")))))) : null,
-      h("p", { class: "mono jr-nota" }, "Os PDFs completos ficam na pasta privada Faixa Oculta - Jornais, no seu Mac (abra o index.html)."));
+          h("span", null, str(l.titulo)), paginaBanca(l), h("small", null, [l.pagina ? `p. ${str(l.pagina)}` : "", str(l.nota)].filter(Boolean).join(" · ")))))) : null,
+      linkBanca("jornais", "Abrir jornais na Banca ↗", j.data_edicao));
   }
 
   function blocoTemas() {
@@ -1130,6 +1258,7 @@
   const rotas = { noticias: "semana", filmes: "cinema", hoje: "boletim" };
   function rotaAtual() {
     const rota = location.hash.slice(1) || "inicio";
+    if (rota.startsWith("banca?")) return "banca";
     if (rota === "temas") return "noticias";
     return Object.keys(rotas).find(k => rotas[k] === rota) || rota;
   }
@@ -3490,6 +3619,7 @@
         h("div", { class: /^[\s"'“‘«(\[]/.test(resenha[0] || "") ? "l-texto sem-cap" : "l-texto" }, a.voto && h("p",{class:"fo-voto"},a.voto), resenha.length ? resenha.map((p) => h("p", null, p))
           : [h("p", null, str(a.texto || a.nota || "")), h("p", { class: "l-sem" }, "O texto completo entra na próxima atualização.")]),
         h("aside", { class: "l-aside" },
+          nome ? linkBanca("arquivo", "Pesquisar na Banca ↗", "", nome) : null,
           ficha.length ? h("div", null, h("h4", null, "Ficha"), h("dl", { class: "ficha" }, ficha.flatMap(([k, v]) => [h("dt", null, k), h("dd", null, str(v))]))) : null,
           faixas.length ? h("div", null, h("h4", null, "Comece por"), h("ol", { class: "faixas" }, faixas.map((f) => h("li", null, f)))) : null,
           a.recepcao ? h("div", null, h("h4", null, "Recepção"), h("p", { class: "rec" }, str(a.recepcao))) : null,
@@ -3577,6 +3707,12 @@
       const dd = diaAtual();
       document.getElementById("edline").textContent = S.aba === "hoje" && dd ? `Boletim de ${rotuloBoletim(dd)}` : S.aba === "agenda" ? "Agenda do Rio" : S.aba === "arquivo" ? "Arquivo" : S.aba === "diario" ? "Diário das idas" : S.aba === "estante" ? (S.esAberto ? "Página do item" : "Estante") : S.aba === "melhores" ? (S.obraAberta ? "Página da obra" : "Melhores do ano")
         : (S.aba === "noticias" || S.aba === "temas") && s ? `Semana de ${fmtPeriodo(s.inicio, s.fim)}` : "Edição do mês";
+      if (S.aba === "banca") {
+        if (!bancaLocal) { document.getElementById("edline").textContent="Jornais e revistas"; main.append(bancaRemota()); return; }
+        document.getElementById("edline").textContent = "Jornais e revistas";
+        main.append(h("iframe", { title: "Banca de jornais e revistas", src: bancaLocal, style: "display:block;width:100%;height:calc(100dvh - 145px);min-height:480px;border:0" }));
+        return;
+      }
       if (S.aba === "inicio") {
         document.getElementById("edline").textContent = dd ? fmtData(dd.data) : "";
         main.append(capaDaRevista());
