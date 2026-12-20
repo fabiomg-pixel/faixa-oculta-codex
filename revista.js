@@ -94,7 +94,7 @@
     const selecionar=h("button",{class:"br-destaque",onclick:()=>abrirArquivo.click()},"Abrir índice ou PDF");
     const limpar=h("button",{onclick:()=>{
       try{localStorage.removeItem(chaveBanca)}catch{aviso.textContent="O navegador bloqueou a remoção. Confira os dados do site.";return}
-      colecaoBanca=null;guardar.checked=false;caixa.replaceChildren();limpar.hidden=true;
+      colecaoBanca=null;guardar.checked=false;acessoRapido();limpar.hidden=true;
       aviso.textContent="Índice removido deste navegador.";
     }},"Remover índice");
     limpar.hidden=!colecaoBanca;
@@ -118,13 +118,30 @@
         salvar();montar();
       }catch{aviso.textContent="Escolha o arquivo Banca - Faixa Oculta.json ou um PDF válido."}
     };
-    raiz.append(h("div",{class:"br-topo"},h("div",null,h("span",{class:"rotulo"},"Biblioteca privada"),h("h2",null,"Banca"),
-      h("p",null,"Escolha um PDF ou abra “Banca - Faixa Oculta.json” na pasta Faixa Oculta PDFs do Drive. Para atualizar a lista, abra o índice mais recente.")),
-      h("div",null,h("div",{class:"br-acoes"},selecionar,abrirArquivo,ext(drive('"Banca - Faixa Oculta.json"'),"Localizar índice no Drive ↗")),
-      h("label",null,guardar," Lembrar o índice neste navegador"),h("div",{class:"br-acoes"},ext("https://fabiomg-pixel.github.io/leitor/","Leitor privado ↗"),ext(drive('"Faixa Oculta PDFs"'),"Pasta no Drive ↗"),limpar))),
-      aviso,caixa,leitor);
+    const atalhos=h("div",{class:"br-acoes br-atalhos"},
+      ext(drive('type:folder "Faixa Oculta PDFs"'),"Pasta no Drive ↗"),
+      ext("https://fabiomg-pixel.github.io/leitor/","Leitor privado ↗"));
+    const opcoes=h("details",{class:"br-opcoes"},h("summary",null,"Gerenciar biblioteca"),
+      h("div",{class:"br-acoes"},selecionar,abrirArquivo,ext(drive('"Banca - Faixa Oculta.json"'),"Localizar índice no Drive ↗"),limpar),
+      h("label",null,guardar," Lembrar o índice neste navegador"));
+    raiz.append(h("div",{class:"br-topo"},h("div",null,h("span",{class:"rotulo"},"Biblioteca privada"),h("h2",null,"Banca")),atalhos),
+      aviso,caixa,opcoes,leitor);
+    function acessoRapido(){
+      const campo=h("input",{type:"search",placeholder:"Qual jornal ou revista?",required:true,"aria-label":"Nome do jornal ou revista",value:p.get("q")||""});
+      const form=h("form",{class:"br-filtros",target:"_blank",rel:"noopener noreferrer",action:"https://drive.google.com/drive/search"},
+        campo,h("input",{type:"hidden",name:"q"}),h("button",{class:"br-destaque",type:"submit"},"Buscar no Drive ↗"));
+      form.onsubmit=()=>{form.elements.namedItem("q").value="type:pdf "+campo.value.trim()};
+      caixa.replaceChildren(form,h("p",null,"Atalhos de busca no seu Drive"),
+        h("div",{class:"br-grade"},["O Globo","Folha de S.Paulo","O Estado de S. Paulo","Valor Econômico","Veja","Revista piauí"].map(nome=>{
+          const link=ext(drive('type:pdf "'+nome+'"'),"");
+          link.className="br-linha";
+          link.replaceChildren(h("h3",null,nome),h("span",{class:"br-ler"},"Buscar edições ↗"));
+          return h("article",null,link);
+        })));
+    }
     function montar(){
-      if(!colecaoBanca)return;
+      if(!colecaoBanca){acessoRapido();return;}
+      opcoes.open=false;
       const areas={arquivo:"Todas",jornais:"Jornais",semana:"Semanais",mensais:"Mensais",internacional:"Internacionais",leitor:"No Leitor"};
       const tipo=h("select",{"aria-label":"Publicação"},Object.entries(areas).map(([v,t])=>h("option",{value:v},t)));
       tipo.value=Object.hasOwn(areas,p.get("secao"))?p.get("secao"):"arquivo";
@@ -142,7 +159,7 @@
         const items=colecaoBanca.filter(e=>(!ate.value||e.data<=ate.value)&&
           (tipo.value==="arquivo"||tipo.value===e.tipo||tipo.value==="internacional"&&e.internacional||tipo.value==="leitor"&&e.path)&&
           (!termo||normal(e.nome).includes(termo)||e.indice.some(m=>normal(m[1]).includes(termo))));
-        total.textContent=items.length+" de "+colecaoBanca.length+" edições";
+        total.textContent=items.length ? items.length+" de "+colecaoBanca.length+" edições" : "Nenhuma edição encontrada. Tente outra data ou publicação.";
         grade.replaceChildren(...items.map(e=>{
           const matches=e.indice.filter(m=>!termo||normal(m[1]).includes(termo));
           const pag=h("input",{type:"number",min:1,max:9999,"aria-label":"Página de "+e.nome,value:matches.length&&termo?matches[0][0]:1});
@@ -153,10 +170,15 @@
             if(externo)externo.href="https://fabiomg-pixel.github.io/leitor/#"+new URLSearchParams({"abrir-pdf":e.id,repo:"fabiomg-pixel/faixa-oculta-estado",ref:"pdfs",path:e.path,pag:pagina(),titulo:e.nome+" ("+e.data+")",grande:"1",drive:url});
           }
           pag.oninput=atualizar;atualizar();
-          return h("article",null,h("span",{class:"mono"},fmtData(e.data)+" · "+areas[e.tipo]),
-            h("h3",null,e.nome),h("div",{class:"br-acoes"},e.driveId&&h("button",{onclick:()=>ver(e,pagina())},"Ler PDF"),ext(url,"Drive ↗"),externo),
-            h("label",null,"Página ",pag),matches.length?h("details",null,h("summary",null,"Índice · "+matches.length),
-            matches.map(([n,t])=>h("button",{onclick:()=>{pag.value=n;atualizar();ver(e,n)}},"p. "+n+" · "+t))):null);
+          const principal=ext(url,"Ler edição ↗");
+          principal.className="br-linha";
+          principal.setAttribute("aria-label","Ler "+e.nome+" de "+fmtData(e.data)+" no Drive");
+          principal.replaceChildren(h("span",{class:"mono"},fmtData(e.data)+" · "+areas[e.tipo]),
+            h("h3",null,e.nome),h("span",{class:"br-ler"},"Ler edição ↗"));
+          return h("article",null,principal,
+            h("details",null,h("summary",null,matches.length?"Matérias e opções de leitura":"Outras opções"),
+              h("div",{class:"br-acoes"},h("label",null,"Página ",pag),e.driveId&&h("button",{onclick:()=>ver(e,pagina())},"Prévia"),externo),
+              matches.map(([n,t])=>h("button",{onclick:()=>{pag.value=n;atualizar();ver(e,n)}},"p. "+n+" · "+t))));
         }));
       }
       caixa.replaceChildren(h("div",{class:"br-filtros"},q,tipo,h("label",null,"Até ",ate)),total,grade);
