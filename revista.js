@@ -55,9 +55,21 @@
   function linkBanca(secao,label,ate="",q=""){
     return h("a",{class:"ler",href:destinoBanca({secao,ate,q}),target:acessoBanca?"_self":"_blank",rel:"noopener noreferrer"},label);
   }
+  // Não reutilizar o suplemento ou o exemplar de sábado já guardado pelo Leitor.
+  function idLeitor(e){
+    return e.ref && e.ref!=="pdfs" && /^pdf-(the-new-york-times|o-estado-de-s-paulo)-2026-12-20$/.test(e.id) ? e.id+"-principal" : e.id;
+  }
+  function urlLeitor(e,n){
+    return "https://fabiomg-pixel.github.io/leitor/#"+new URLSearchParams({
+      "abrir-pdf":idLeitor(e),repo:"fabiomg-pixel/faixa-oculta-estado",ref:e.ref||"pdfs",path:e.path||"local/"+e.id+".pdf",
+      pag:String(n),titulo:e.nome+" ("+e.data+")",grande:"1",drive:e.driveId?"https://drive.google.com/file/d/"+e.driveId+"/view":""
+    });
+  }
   function paginaBanca(f){
     const pag=Number(f?.pagina_pdf);
     if(!/^pdf-[a-z0-9-]+-\d{4}-\d\d-\d\d$/.test(f?.banca_id)||!Number.isInteger(pag)||pag<1)return null;
+    const edicao=colecaoBanca?.find(e=>e.id===f.banca_id);
+    if(edicao?.path)return h("a",{class:"ler",href:urlLeitor(edicao,pag),target:"_blank",rel:"noopener noreferrer"},"Ler no Leitor · pág. "+pag+" ↗");
     return h("a",{class:"ler",href:destinoBanca({secao:"arquivo",edicao:f.banca_id,pag}),target:acessoBanca?"_self":"_blank",rel:"noopener noreferrer"},"Ler no PDF · pág. "+pag+" ↗");
   }
   const chaveBanca="fo-banca-v1";
@@ -86,7 +98,7 @@
     const dados=JSON.parse(txt);
     if(dados?.formato!=="faixa-oculta-1"||!Array.isArray(dados.edicoes)||!dados.edicoes.length||
       !dados.edicoes.every(e=>/^pdf-[a-z0-9-]+$/.test(e.id)&&typeof e.nome==="string"&&/^\d{4}-\d\d-\d\d$/.test(e.data)&&
-        (!e.driveId||/^[\w-]{15,100}$/.test(e.driveId))&&(!e.path||/^(jornais|revistas)\/\d{4}-\d\d-\d\d\/[a-z0-9-]+\.pdf$/.test(e.path))&&
+        (!e.ref||/^(pdfs|[a-f0-9]{40})$/.test(e.ref))&&(!e.driveId||/^[\w-]{15,100}$/.test(e.driveId))&&(!e.path||/^(jornais|revistas)\/\d{4}-\d\d-\d\d\/[a-z0-9-]+\.pdf$/.test(e.path))&&
         Array.isArray(e.indice)&&e.indice.every(x=>Array.isArray(x)&&Number.isInteger(x[0])&&typeof x[1]==="string")))throw Error();
     return dados.edicoes;
   }
@@ -208,12 +220,6 @@ aviso.textContent="Escolha o arquivo Banca - Faixa Oculta.json ou um PDF válido
       const normal=s=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
       const hoje=new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Sao_Paulo"}).format(new Date());
       const urlDrive=e=>e.driveId?"https://drive.google.com/file/d/"+e.driveId+"/view":drive('type:pdf "'+e.busca+'"');
-      function urlLeitor(e,n){
-        return "https://fabiomg-pixel.github.io/leitor/#"+new URLSearchParams({
-          "abrir-pdf":e.id,repo:"fabiomg-pixel/faixa-oculta-estado",ref:"pdfs",path:e.path||"local/"+e.id+".pdf",
-          pag:String(n),titulo:e.nome+" ("+e.data+")",grande:"1",drive:urlDrive(e)
-        });
-      }
       function acaoLeitura(e,n,label){
         return e.path?ext(urlLeitor(e,n),label):h("button",{type:"button",onclick:()=>abrirPdfNaBanca(e,n)},label);
       }
@@ -505,7 +511,8 @@ aviso.textContent="Escolha o arquivo Banca - Faixa Oculta.json ou um PDF válido
   function capa(a, cls) {
     const src = safeUrl(a.capa);
     const nome = str(a.exibir_artista || a.artista);
-    if (src) return h("img", { src, alt: `Capa de ${str(a.album)}, de ${nome}`, loading: "lazy", class: cls || null });
+    if (src) return h("img", { src, alt: `Capa de ${str(a.album)}, de ${nome}`, loading: "lazy", class: cls || null,
+      onerror: e => e.target.replaceWith(capa({ ...a, capa: null }, cls)) });
     const [rot, cor] = PH[str(a._tipo)] || [a._tipo ? str(a._tipo) : "disco", a._tipo ? "outros" : "musica"];
     let v = 0;
     for (const ch of str(a.album) + nome) v = (v * 31 + ch.charCodeAt(0)) % 997;
@@ -1187,13 +1194,48 @@ aviso.textContent="Escolha o arquivo Banca - Faixa Oculta.json ou um PDF válido
   }
 
   // The day's printed papers (PDFs from the Telegram groups, kept in a private folder on the Mac): front pages, how each paper played the big stories, what is worth reading in full.
+  function idJornal(m, data) {
+    // A edição pública só ganha miniaturas depois de abrir a Banca pessoal.
+    if (!bancaLocal && !colecaoBanca) return null;
+    const domingo = { "the sunday times": "the times uk", "the sunday telegraph": "the daily telegraph", "boston sunday globe": "boston globe" };
+    const nome = nrm(m.jornal);
+    const slug = (domingo[nome] || nome).replaceAll(" ", "-");
+    const id = m.banca_id || `pdf-${slug}-${data}`;
+    if (!/^pdf-[a-z0-9-]+-\d{4}-\d\d-\d\d$/.test(id) || !id.endsWith("-" + data)) return null;
+    return id;
+  }
+  function capaJornal(m, data) {
+    const id=idJornal(m,data);
+    if(!id)return null;
+    const edicao = colecaoBanca?.find(e => e.id === id);
+    const src = bancaLocal ? bancaLocal + "pagina/" + id + "/0" : edicao?.banner;
+    if (!bancaLocal && !/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(src || "")) return null;
+    const pag = m.pagina_pdf || edicao?.pagina_capa || (id === "pdf-o-estado-de-s-paulo-2026-12-20" ? 5 : 1);
+    return h("a", { class: "jr-miniatura", href: edicao?.path ? urlLeitor(edicao,pag) : destinoBanca({ secao:"arquivo", edicao:id, pag }),
+      target: (bancaLocal || edicao?.path) ? "_blank" : "_self", rel: "noopener noreferrer" },
+      h("img", { src, alt: "Ler a capa de " + m.jornal, loading:"lazy", onerror: e => e.target.parentElement?.remove() }));
+  }
+  function capaDestaque(f,data){
+    const id=idJornal(f,data);
+    const edicao=colecaoBanca?.find(e=>e.id===id);
+    if(!edicao?.path)return null;
+    const pagina=id==="pdf-o-estado-de-s-paulo-2026-12-20"?5:1;
+    return h("a",{class:"ler",href:urlLeitor(edicao,pagina),target:"_blank",rel:"noopener noreferrer"},"Ler capa ↗");
+  }
   function blocoJornais(j) {
     if (!j || (!arr(j.manchetes).length && !arr(j.destaques).length)) return null;
+    if (!bancaLocal && !acessoBanca && !colecaoBanca) {
+      try {
+        const salvo = localStorage.getItem(chaveBanca);
+        if (salvo) colecaoBanca = validarBanca(salvo);
+      } catch { /* O boletim também funciona sem armazenamento local. */ }
+    }
     return h("section", { class: "wrap secao jr", id: "jornais" },
       h("div", { class: "sec-head" }, h("span", { class: "num", "aria-hidden": "true" }, arr(j.manchetes).length || ""),
         h("h3", null, "nos jornais do dia"),
         h("p", null, [j.data_edicao ? `Edições impressas de ${rotuloDia(j.data_edicao)}.` : "", str(j.resumo)].filter(Boolean).join(" "))),
       arr(j.manchetes).length ? h("ol", { class: "jr-capas" }, arr(j.manchetes).map((m) => h("li", null,
+        capaJornal(m, j.data_edicao),
         h("span", { class: "jr-jornal mono" }, str(m.jornal), m.pais ? h("i", null, str(m.pais)) : null),
         h("b", null, str(m.manchete)), m.nota ? h("small", null, str(m.nota)) : null))) : null,
       arr(j.destaques).length ? h("div", { class: "d-notas", style: "margin-top:26px" }, arr(j.destaques).map((n) => h("article", { class: "d-nota" },
@@ -1203,7 +1245,7 @@ aviso.textContent="Escolha o arquivo Banca - Faixa Oculta.json ou um PDF válido
         n.por_que_importa ? h("p", { class: "ponte" }, h("b", null, "Por que importa: "), str(n.por_que_importa)) : null,
         arr(n.jornais).length ? h("ul", { class: "d-fontes" }, arr(n.jornais).map((f) => h("li", null,
           h("b", null, str(f.jornal)), f.pagina ? h("span", { class: "mono" }, ` · p. ${str(f.pagina)}`) : null,
-          paginaBanca(f), f.enfoque ? h("small", null, str(f.enfoque)) : null))) : null))) : null,
+          paginaBanca(f) || (!f.pagina ? capaDestaque(f,j.data_edicao) : null), f.enfoque ? h("small", null, str(f.enfoque)) : null))) : null))) : null,
       j.contraste ? h("div", { class: "jr-contraste" }, h("h4", null, "Onde os jornais divergem"), h("p", null, str(j.contraste))) : null,
       arr(j.leitura).length ? h("div", { class: "jr-leitura" }, h("h4", null, "Vale ler inteiro no PDF"),
         h("ul", { class: "estante" }, arr(j.leitura).map((l) => h("li", null, h("span", { class: "tp" }, str(l.jornal)),
@@ -4266,11 +4308,30 @@ aviso.textContent="Escolha o arquivo Banca - Faixa Oculta.json ou um PDF válido
     S.noticiasSalvas = {...estado.noticias_salvas,...S.noticiasSalvas};
   }
 
+  function completarCapas(b) {
+    // Apenas capas editoriais locais, com título e autoria idênticos e sem ambiguidade.
+    const obras = [];
+    function visitar(o) {
+      if (!o || typeof o !== "object") return;
+      const titulo = o.album || o.titulo, autor = o.artista || o.autor;
+      if (typeof titulo === "string" && titulo.trim() && typeof autor === "string" && autor.trim())
+        obras.push([o, JSON.stringify([titulo.trim(), autor.trim()]).toLowerCase()]);
+      Object.values(o).forEach(visitar);
+    }
+    for (const k of ["itens","guias","cultura","cine_itens","cine_guias","livro_itens","livro_guias","melhores"]) visitar(b[k]);
+    const capas = new Map();
+    for (const [o, chave] of obras) {
+      if (!/^capas\/[a-f0-9]{32}\.jpg$/.test(o.capa)) continue;
+      capas.set(chave, capas.has(chave) && capas.get(chave) !== o.capa ? null : o.capa);
+    }
+    for (const [o, chave] of obras) if (!o.capa && capas.get(chave)) o.capa = capas.get(chave);
+  }
   async function iniciarEstatico() {
     try {
       const r = await fetch(privada ? "api/catalogo" : "data/revista.json", { cache: "no-cache", headers: privada ? headersLocais : {} });
       if (!r.ok) throw new Error(r.status);
       const b = await r.json();
+      completarCapas(b);
       const lista = (o) => Object.entries(o || {}).filter(([,d])=>d && typeof d==="object").map(([id, d]) => ({ ...d, _id: id }));
       if (b.leituras_externas) {
         fetch("data/leituras.json").then(r => {

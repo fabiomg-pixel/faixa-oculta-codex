@@ -281,3 +281,6 @@ dialog{border-radius:12px}
 .br-grade button.br-linha:hover,.br-grade button.br-linha:focus-visible{background:#f1ede9}
 .br-titulo{display:block;font:600 31px/1.05 var(--serifa);margin:12px 0 26px;overflow-wrap:anywhere}
 .br-titulo:empty{margin:0 0 10px}
+
+.jr-miniatura { display: block; margin-bottom: 8px; background: var(--card); }
+.jr-miniatura img { display: block; width: 100%; aspect-ratio: 3 / 4; object-fit: contain; object-position: center top; }
