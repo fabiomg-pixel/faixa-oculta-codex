@@ -284,3 +284,36 @@ dialog{border-radius:12px}
 
 .jr-miniatura { display: block; margin-bottom: 8px; background: var(--card); }
 .jr-miniatura img { display: block; width: 100%; aspect-ratio: 3 / 4; object-fit: contain; object-position: center top; }
+
+/* Capa editorial: notícias primeiro, com datas reais e navegação de serviço. */
+.redacao-inicio{margin:0 0 34px;color:var(--ink)}
+.redacao-data{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid var(--rule);padding:0 0 10px;font:600 11px/1.5 var(--f-mono);text-transform:uppercase;letter-spacing:.09em;color:var(--muted)}
+.redacao-grade{display:grid;grid-template-columns:minmax(0,1.85fr) minmax(260px,1fr);border-bottom:1px solid var(--rule)}
+.redacao-lead{padding:clamp(24px,4vw,54px) clamp(22px,4vw,54px);padding-left:0;min-width:0}
+.redacao-inicio .rotulo{color:var(--uva);font-weight:700}
+.redacao-lead h2{font:400 clamp(38px,5vw,74px)/1.02 var(--serifa);letter-spacing:-.055em;margin:12px 0 16px;overflow-wrap:anywhere}
+.redacao-lead>p:not(.edicao-aviso){font:400 clamp(18px,1.8vw,23px)/1.45 var(--f-body);max-width:68ch;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;margin:0 0 21px}
+.portada .redacao-cta{background:var(--ink);color:white;border-radius:5px;padding:13px 20px;font:650 14px var(--ui);margin-top:6px}
+.redacao-lateral{border-left:1px solid var(--rule);padding:clamp(24px,3vw,38px);padding-right:0;min-width:0}
+.redacao-lateral h3{font:400 27px/1.16 var(--serifa);letter-spacing:-.025em;margin:8px 0 14px;overflow-wrap:anywhere}
+.redacao-lateral p{margin:0 0 13px;color:var(--muted)}
+.portada .redacao-link{color:var(--uva);font:650 14px/1.5 var(--ui);padding:6px 0}
+.redacao-lateral hr{border:0;border-top:1px solid var(--rule);margin:22px 0}
+.edicao-aviso{background:#fbedd7;border-left:3px solid #9a5800;color:#663900!important;padding:9px 12px;font:500 13px/1.45 var(--ui)!important;margin:12px 0}
+.resumo-edicoes{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));border-bottom:1px solid var(--rule);margin:0 0 16px}
+.portada .resumo-edicao{display:grid;gap:4px;border-right:1px solid var(--rule);padding:14px 12px;align-content:start}
+.portada .resumo-edicao:first-child{padding-left:0}
+.portada .resumo-edicao:last-child{border-right:0}
+.portada .resumo-edicao:hover{background:#eae6ec}
+.resumo-nome{color:var(--muted);font:600 11px/1.3 var(--f-mono);letter-spacing:.05em;text-transform:uppercase}
+.resumo-edicao b{font:650 14px/1.3 var(--ui)}
+.resumo-status{font:500 11px/1.3 var(--ui);color:var(--muted)}
+.resumo-status.atraso{color:#8c4a00;font-weight:650}
+:focus-visible{outline:3px solid #7550b0;outline-offset:3px}
+@media(max-width:820px){.redacao-grade{grid-template-columns:1fr}.redacao-lead{padding:26px 0}.redacao-lateral{border-left:0;border-top:1px solid var(--rule);padding:22px 0}.resumo-edicoes{grid-template-columns:repeat(3,minmax(0,1fr))}.portada .resumo-edicao{border-bottom:1px solid var(--rule);padding:12px}.portada .resumo-edicao:nth-child(3n){border-right:0}}
+@media(max-width:520px){.redacao-lead h2{font-size:clamp(35px,10vw,48px)}.resumo-edicoes{grid-template-columns:repeat(2,minmax(0,1fr))}.portada .resumo-edicao:nth-child(3n){border-right:1px solid var(--rule)}.portada .resumo-edicao:nth-child(2n){border-right:0}.redacao-lateral h3{font-size:24px}.redacao-inicio{margin-bottom:24px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition-duration:0s!important;animation-duration:0s!important}}
+.fonte-count{color:var(--muted);font:600 12px/1.4 var(--ui)!important;margin:-5px 0 12px!important}
+.fonte-sem-link{display:block;color:var(--muted);font-size:12px}
+.banca-local-acesso{display:flex;align-items:center;flex-wrap:wrap;gap:12px;border-bottom:1px solid var(--rule);padding-block:10px}
+.banca-local-acesso p{margin:0;color:var(--muted)}

@@ -767,6 +767,7 @@ aviso.textContent="Escolha o arquivo Banca - Faixa Oculta.json ou um PDF válido
         seletorSemana(s),
         linkBanca("semana", "Revistas na Banca ↗", s.fim),
         h("h2", null, str(s.titulo || "A semana")),
+        avisarEdicao(s._id,7,"Semana",s._id===S.semanas[0]?._id),
         h("div", { class: "panorama" }, h("p",null,str(arr(s.panorama)[0])), arr(s.panorama).length > 1 ? h("details",null,h("summary",null,"Continuar lendo o panorama"),arr(s.panorama).slice(1).map(p=>h("p",null,str(p)))) : null)),
       h("nav", { "aria-label": "Temas da semana", style: "min-width:0" },
         h("div", { class: "mono", style: "color:var(--muted);margin-bottom:8px" }, `${temas.length} grandes temas`),
@@ -1068,6 +1069,7 @@ aviso.textContent="Escolha o arquivo Banca - Faixa Oculta.json ou um PDF válido
     return h("article", { class: "d-nota" },
       h("span", { class: "edt" }, n.curadoria==="Codex" ? n.editoria+" · Codex" : str(n.editoria) || "Mundo"), rot ? h("span", { class: "mono", style: "float:right;font-size:var(--fs-xs);color:var(--muted)" }, rot) : null,
       h("h3", null, str(n.titulo)),
+      h("p",{class:"fonte-count"},arr(n.fontes).length ? `${arr(n.fontes).length} ${arr(n.fontes).length===1?"fonte citada":"fontes citadas"}` : "Nenhuma fonte listada"),
       h("p", null, str(n.texto)),
       n.como_noticiaram ? h("details", { class: "d-cob" }, h("summary", null, "Como os veículos noticiaram"), h("p", null, str(n.como_noticiaram))) : null,
       n.analise ? h("details", { class: "d-ana" }, h("summary", null, "Análise"), h("p", null, str(n.analise))) : null,
@@ -1080,6 +1082,7 @@ aviso.textContent="Escolha o arquivo Banca - Faixa Oculta.json ou um PDF válido
       arr(n.fontes).length ? h("ul", { class: "d-fontes" }, arr(n.fontes).map((f) => h("li", null,
         fonteLink(f.url, str(f.fonte)), f.pais ? h("span", { class: "mono" }, ` · ${str(f.pais)}`) : null, f.perfil ? h("span", { class: "mono" }, ` · ${str(f.perfil)}`) : null,
         paginaBanca(f),
+        !safeUrl(f.url)&&!paginaBanca(f) ? h("small",{class:"fonte-sem-link"},"Sem link público disponível") : null,
         f.enfoque ? h("small", null, str(f.enfoque)) : null))) : null);
   }
 
@@ -1094,9 +1097,10 @@ aviso.textContent="Escolha o arquivo Banca - Faixa Oculta.json ou um PDF válido
         return h("li", null,
           h(url ? "a" : "div", { href: url, target: url ? "_blank" : null, rel: url ? "noopener" : null, class: "pp-capa" },
             img ? h("img", { src: img, alt: `Capa de ${str(c.jornal)}`, loading: "lazy", referrerpolicy: "no-referrer", onerror: (e) => e.target.remove() }) : null,
-            h("span", { class: "pp-jornal mono" }, [str(c.jornal), str(c.pais)].filter(Boolean).join(" · ")),
+            h("span", { class: "pp-jornal mono" }, [str(c.jornal), str(c.pais), c.data_edicao ? rotuloDia(c.data_edicao) : ""].filter(Boolean).join(" · ")),
             h("b", null, str(c.manchete)),
-            c.original && c.original !== c.manchete ? h("small", { class: "im-orig", lang: str(c.idioma) || null }, str(c.original)) : null));
+            c.original && c.original !== c.manchete ? h("small", { class: "im-orig", lang: str(c.idioma) || null }, str(c.original)) : null),
+          paginaBanca(c));
       }))] : null;
     // Os temas (notas completas, no mesmo formato das nacionais) vêm primeiro; a grade de manchetes fica depois, como apoio.
     return h("section", { class: "wrap secao pp im", id: "imprensa-mundo" },
@@ -1135,6 +1139,7 @@ aviso.textContent="Escolha o arquivo Banca - Faixa Oculta.json ou um PDF válido
       h("div", { style: "min-width:0" },
         h("div", { class: "kicker mono" }, `${d.edicao === "noite" ? "Boletim da noite" : "Boletim diário"} · ${rotuloDia(d.data || d._id)}`),
         h("h2", null, str(d.titulo)),
+        avisarEdicao(d.data,0,"Boletim",d._id===S.dias[0]?._id),
         seletorEdicoes,
         linkBanca("jornais", "Jornais na Banca ↗", d.data),
         d.resumo_dia ? h("p", { class: "lede" }, str(d.resumo_dia)) : null,
@@ -1165,6 +1170,7 @@ aviso.textContent="Escolha o arquivo Banca - Faixa Oculta.json ou um PDF válido
         h("button", { class: "chip", type: "button", "aria-pressed": String(S.visao === k), onclick: () => { S.visao = k; render(); } }, t))) : null;
     const grade = h("section", { class: "wrap", style: "padding-bottom:24px" },
       seletorVisao,
+      !S.filtroSalvas&&!mm ? h("p",{class:"edicao-aviso"},"Esta edição não contém uma seção de imprensa internacional.") : null,
       S.filtroSalvas ? h("div", { class: "d-salvas-topo" }, h("h3", null, `Suas matérias salvas (${itens.length})`),
         h("button", { class: "d-btn-filtro-salvas mono", type: "button", onclick: () => { S.filtroSalvas = false; render(); } }, "Voltar ao boletim ✕")) : null,
       verInt ? null : h("div", { class: "d-notas" }, itens.map(({ n, bol, rot }) => cardNota(n, bol, rot, d))));
@@ -1181,14 +1187,15 @@ aviso.textContent="Escolha o arquivo Banca - Faixa Oculta.json ou um PDF válido
     return h("section", { class: "wrap secao pp", id: "capas" },
       h("div", { class: "sec-head" }, h("span", { class: "num", "aria-hidden": "true" }, cs.length),
         h("h3", null, "primeiras páginas"),
-        h("p", null, "As manchetes dos jornais impressos do dia. Toque na capa para vê-la inteira no VerCapas.")),
+        h("p", null, "Manchetes das edições impressas, com a data e o acesso à capa quando disponíveis.")),
       h("ol", { class: "pp-grade" }, cs.map((c) => {
         const pag = safeUrl(c.pagina), img = safeUrl(c.imagem), site = safeUrl(c.site);
         return h("li", null,
           h(pag ? "a" : "div", { href: pag, target: pag ? "_blank" : null, rel: pag ? "noopener" : null, class: "pp-capa" },
             img ? h("img", { src: img, alt: `Capa de ${str(c.jornal)}`, loading: "lazy", referrerpolicy: "no-referrer", onerror: (e) => e.target.remove() }) : null,
-            h("span", { class: "pp-jornal mono" }, str(c.jornal)),
+            h("span", { class: "pp-jornal mono" }, [str(c.jornal), c.data_edicao ? rotuloDia(c.data_edicao) : ""].filter(Boolean).join(" · ")),
             h("b", null, str(c.manchete))),
+          paginaBanca(c),
           site ? h("a", { href: site, target: "_blank", rel: "noopener", class: "pp-site" }, "site do jornal ↗") : null);
       })));
   }
@@ -1205,7 +1212,7 @@ aviso.textContent="Escolha o arquivo Banca - Faixa Oculta.json ou um PDF válido
     return id;
   }
   function capaJornal(m, data) {
-    const id=idJornal(m,data);
+    const id=idJornal(m,m.data_edicao || data);
     if(!id)return null;
     const edicao = colecaoBanca?.find(e => e.id === id);
     const src = bancaLocal ? bancaLocal + "pagina/" + id + "/0" : edicao?.banner;
@@ -1230,14 +1237,16 @@ aviso.textContent="Escolha o arquivo Banca - Faixa Oculta.json ou um PDF válido
         if (salvo) colecaoBanca = validarBanca(salvo);
       } catch { /* O boletim também funciona sem armazenamento local. */ }
     }
+    const datas = new Set(arr(j.manchetes).map((m) => m.data_edicao || j.data_edicao).filter(Boolean));
     return h("section", { class: "wrap secao jr", id: "jornais" },
       h("div", { class: "sec-head" }, h("span", { class: "num", "aria-hidden": "true" }, arr(j.manchetes).length || ""),
         h("h3", null, "nos jornais do dia"),
-        h("p", null, [j.data_edicao ? `Edições impressas de ${rotuloDia(j.data_edicao)}.` : "", str(j.resumo)].filter(Boolean).join(" "))),
+        h("p", null, [datas.size === 1 ? `Edições impressas de ${rotuloDia([...datas][0])}.` : "", str(j.resumo)].filter(Boolean).join(" "))),
       arr(j.manchetes).length ? h("ol", { class: "jr-capas" }, arr(j.manchetes).map((m) => h("li", null,
         capaJornal(m, j.data_edicao),
         h("span", { class: "jr-jornal mono" }, str(m.jornal), m.pais ? h("i", null, str(m.pais)) : null),
-        h("b", null, str(m.manchete)), m.nota ? h("small", null, str(m.nota)) : null))) : null,
+        h("b", null, str(m.manchete)), m.nota ? h("small", null, str(m.nota)) : null,
+        paginaBanca(m) || (safeUrl(m.url) ? fonteLink(m.url, "Abrir capa") : null)))) : null,
       arr(j.destaques).length ? h("div", { class: "d-notas", style: "margin-top:26px" }, arr(j.destaques).map((n) => h("article", { class: "d-nota" },
         h("span", { class: "edt" }, str(n.editoria)),
         h("h3", null, str(n.titulo)),
@@ -1245,11 +1254,11 @@ aviso.textContent="Escolha o arquivo Banca - Faixa Oculta.json ou um PDF válido
         n.por_que_importa ? h("p", { class: "ponte" }, h("b", null, "Por que importa: "), str(n.por_que_importa)) : null,
         arr(n.jornais).length ? h("ul", { class: "d-fontes" }, arr(n.jornais).map((f) => h("li", null,
           h("b", null, str(f.jornal)), f.pagina ? h("span", { class: "mono" }, ` · p. ${str(f.pagina)}`) : null,
-          paginaBanca(f) || (!f.pagina ? capaDestaque(f,j.data_edicao) : null), f.enfoque ? h("small", null, str(f.enfoque)) : null))) : null))) : null,
+          paginaBanca(f) || (safeUrl(f.url) ? fonteLink(f.url, "Abrir fonte") : (!f.pagina ? capaDestaque(f,j.data_edicao) : null)), f.enfoque ? h("small", null, str(f.enfoque)) : null))) : null))) : null,
       j.contraste ? h("div", { class: "jr-contraste" }, h("h4", null, "Onde os jornais divergem"), h("p", null, str(j.contraste))) : null,
       arr(j.leitura).length ? h("div", { class: "jr-leitura" }, h("h4", null, "Vale ler inteiro no PDF"),
         h("ul", { class: "estante" }, arr(j.leitura).map((l) => h("li", null, h("span", { class: "tp" }, str(l.jornal)),
-          h("span", null, str(l.titulo)), paginaBanca(l), h("small", null, [l.pagina ? `p. ${str(l.pagina)}` : "", str(l.nota)].filter(Boolean).join(" · ")))))) : null,
+          h("span", null, str(l.titulo)), paginaBanca(l) || (safeUrl(l.url) ? fonteLink(l.url, "Abrir leitura") : null), h("small", null, [l.pagina ? `p. ${str(l.pagina)}` : "", str(l.nota)].filter(Boolean).join(" · ")))))) : null,
       linkBanca("jornais", "Abrir jornais na Banca ↗", j.data_edicao));
   }
 
@@ -1344,10 +1353,65 @@ aviso.textContent="Escolha o arquivo Banca - Faixa Oculta.json ou um PDF válido
       aba==="melhores" && h("p",null,"Seleção editorial baseada nas fichas, sinopses e críticas citadas. Abaixo, as listas da imprensa seguem seus próprios critérios."));
   }
 
+  // Estado editorial calculado a partir das edições realmente disponíveis, nunca da data do navegador como data de publicação.
+  const diaSaoPaulo = () => new Intl.DateTimeFormat("sv-SE", {timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+  const idadeEditorial = (data) => /^\d{4}-\d{2}-\d{2}$/.test(str(data).slice(0,10)) ? Math.round((Date.parse(diaSaoPaulo()) - Date.parse(str(data).slice(0,10))) / 864e5) : null;
+  function avisarEdicao(data, limite, nome, atual) {
+    const idade = idadeEditorial(data);
+    if (idade === null || idade <= limite) return null;
+    return h("p",{class:"edicao-aviso",role:"status"}, atual ? `${nome}: última edição disponível de ${fmtData(str(data).slice(0,10))}. Não houve atualização posterior no catálogo.` : `Edição de arquivo · ${fmtData(str(data).slice(0,10))}`);
+  }
+  function painelEditorial() {
+    const bol = S.dias[0], sem = S.semanas[0];
+    const nav = (aba) => () => {
+      if(aba==="hoje" && bol){S.selDia=bol._id; S.visao="nacional"; S.filtroSalvas=false;}
+      if(aba==="noticias" && sem) S.selSem=sem._id;
+      trocarAba(aba);
+    };
+    const status = (nome, aba, data, limite, label) => {
+      const idade = idadeEditorial(data);
+      return h("button",{class:"resumo-edicao",type:"button",onclick:nav(aba)},
+        h("span",{class:"resumo-nome"},nome),
+        h("b",null,label || (data ? fmtData(str(data).slice(0,10)) : "Sem edição")),
+        h("span",{class:"resumo-status"+(idade!==null&&idade>limite?" atraso":"")},!data?"Sem data":idade!==null&&idade>limite?"Atualização pendente":"Última edição ↗"));
+    };
+    const agenda = arr(S.agenda?.eventos);
+    const ativos = agenda.filter(agVisivel);
+    const ultimaAgenda = [S.agenda?.rodada?.em,S.agenda?.atualizado_em,...agenda.map(e=>e.adicionadoEm)].map(str).filter(Boolean).sort().at(-1);
+    return h("section",{class:"redacao-inicio","aria-label":"Últimas edições"},
+      h("div",{class:"redacao-data"},h("span",null,"Últimas edições"), h("time",{datetime:diaSaoPaulo()},fmtData(diaSaoPaulo()))),
+      h("div",{class:"redacao-grade"},
+        h("article",{class:"redacao-lead"},
+          h("span",{class:"rotulo"},"Boletim diário"+(bol?" · "+rotuloBoletim(bol):"")),
+          bol ? h("h2",null,bol.titulo) : h("h2",null,"O boletim ainda não foi publicado"),
+          bol&&h("p",null,str(bol.resumo_dia).split("\n")[0]),
+          bol&&avisarEdicao(bol.data,0,"Boletim",true),
+          h("button",{class:"redacao-cta",type:"button",onclick:nav("hoje")},"Ler o boletim →")),
+        h("aside",{class:"redacao-lateral"},
+          h("span",{class:"rotulo"},"Revista semanal"+(sem?" · "+fmtPeriodo(sem.inicio,sem.fim):"")),
+          h("h3",null,sem?.titulo||"Sem edição semanal"),
+          sem&&avisarEdicao(sem._id,7,"Semana",true),
+          h("button",{class:"redacao-link",type:"button",onclick:nav("noticias")},"Ler análise da semana →"),
+          h("hr"),
+          h("span",{class:"rotulo"},"Banca"),
+          h("h3",null,"Jornais e revistas"),
+          h("p",null,"Consulte as edições e os originais disponíveis."),
+          h("button",{class:"redacao-link",type:"button",onclick:nav("banca")},"Abrir a banca →"))),
+      h("div",{class:"resumo-edicoes"},
+        status("Boletim","hoje",bol?.data,0),
+        status("Semana","noticias",sem?._id,7),
+        status("Agenda","agenda",ultimaAgenda,4,ativos.length+" eventos vigentes"),
+        ...[["Música","musica",S.edicoes],["Cinema","filmes",S.cine_edicoes],["Livros","livros",S.livro_edicoes]].map(([nome,aba,eds])=>{
+          const ed=[...eds].sort((a,b)=>str(b.data).localeCompare(str(a.data)))[0];
+          return status(nome,aba,ed?.data,35,ed?.mes);
+        })));
+  }
+
   let destaque = 0;
   function capaDaRevista() {
     const pagina = h("div", {class:"wrap portada"});
     if (!S.carregou) return estado("Abrindo a revista", "Carregando as edições…");
+    pagina.append(painelEditorial());
     const colecoes = [
       ["Música", S.itens, S.edicoes, "musica"],
       ["Cinema", S.cine_itens, S.cine_edicoes, "filmes"],
@@ -1394,26 +1458,16 @@ aviso.textContent="Escolha o arquivo Banca - Faixa Oculta.json ou um PDF válido
     }
     if (selecao.length) { exibir(destaque); pagina.append(painel); }
     const lista = escolhas("inicio"); if(lista) pagina.append(lista);
-    const boletim = S.dias[0], semana = S.semanas[0];
-    function manchete(aba, nome, data, titulo) {
-      return h("button", {class:"manchete", onclick:() => {
-        if (aba === "hoje") { S.selDia = boletim._id; S.filtroSalvas = false; S.visao = "nacional"; }
-        else S.selSem = semana._id;
-        trocarAba(aba);
-      }}, h("span",{class:"rotulo"},nome + "  /  " + data), h("strong",null,titulo));
-    }
-    pagina.append(h("div", {class:"manchetes"},
-      boletim && manchete("hoje","Boletim diário",rotuloBoletim(boletim),boletim.titulo),
-      semana && manchete("noticias","Revista da semana",fmtPeriodo(semana.inicio,semana.fim),semana.titulo)));
-    const eventos = arr(S.agenda?.eventos).filter(e => e.inicio && e.inicio >= hojeISO0())
-      .sort((a,b) => a.inicio.localeCompare(b.inicio)).slice(0,3);
+    const hoje = diaSaoPaulo();
+    const eventos = arr(S.agenda?.eventos).filter(e => e.inicio && agVisivel(e) && decisaoRadar(e.id)!=="nao")
+      .sort((a,b) => Number(a.inicio<hoje)-Number(b.inicio<hoje) || str(a.inicio).localeCompare(str(b.inicio))).slice(0,3);
     if (eventos.length) pagina.append(h("section",{class:"programacao"},
       h("div",null,h("h2",null,"Na agenda"),h("button",{onclick:()=>trocarAba("agenda")},"Agenda completa →")),
       eventos.map(e => h("button",{class:"programa",onclick:()=>{
-        S.agQ = e.titulo;
+        S.agQ = e.titulo; S.agQuando="tudo"; S.agOnde="todos"; S.agTipo="todos";
         trocarAba("agenda");
         document.getElementById("ev-" + e.id)?.scrollIntoView({block:"center"});
-      }},h("time",{datetime:e.inicio},fmtDataCurta(e.inicio)),
+      }},h("time",{datetime:e.inicio},e.inicio<hoje?"Em cartaz":fmtDataCurta(e.inicio)),
          h("span",null,h("b",null,e.titulo),h("small",null,[e.local,e.bairro].filter(Boolean).join(" · ")))))));
     for (const {nome, obras, aba, obra} of selecao) {
       pagina.append(h("section",{class:"prateleira"},
@@ -2232,8 +2286,17 @@ aviso.textContent="Escolha o arquivo Banca - Faixa Oculta.json ou um PDF válido
 
   function blocoPlaylists(ag) {
     const p = ag.playlists || {};
-    const itens = [["semana", "Esta semana"], ["trinta", "Próximos 30 dias"]].map(([k, rot]) => ({ rot, d: p[k] })).filter((x) => x.d && safeUrl(x.d.url));
+    const itens = [["semana", "Esta semana"], ["trinta", "Próximos 30 dias"]].map(([k, rot]) => ({ rot, d: p[k] })).filter((x) => x.d && (safeUrl(x.d.url) || arr(x.d.artistas).length));
     if (!itens.length) return null;
+    if (itens.length===2 && safeUrl(itens[0].d.url) && itens[0].d.url===itens[1].d.url) {
+      return h("section",{class:"pls", "aria-labelledby":"ag-pls-tit"},
+        h("h4",{id:"ag-pls-tit",class:"ag-rt"},"Playlist dos shows"),
+        h("div",{class:"pl-card"},
+          h("b",null,str(itens[0].d.nome)||"Radar Cultural"),
+          h("a",{class:"ag-ref",href:safeUrl(itens[0].d.url),target:"_blank",rel:"noopener"},"Abrir no Spotify ↗"),
+          ...itens.map(({rot,d})=>h("details",null,h("summary",null,rot+" · "+arr(d.artistas).length+" artistas"),h("p",null,arr(d.artistas).map(str).join(", ")))),
+          p.em ? h("p",{class:"pl-meta"},"Atualizado em "+new Date(p.em).toLocaleDateString("pt-BR",{timeZone:"America/Sao_Paulo"})) : null));
+    }
     const ant = arr(p.anteriores).filter((a) => a && safeUrl(a.url));
     const mais = !!(str(p.obs) || ant.length), aberto = !!S.agPlInfo;
     return h("section", { class: "pls", "aria-labelledby": "ag-pls-tit" },
@@ -2247,10 +2310,10 @@ aviso.textContent="Escolha o arquivo Banca - Faixa Oculta.json ou um PDF válido
           h("span", { class: "pl-meta" }, [rot, d.intervalo].map(str).filter(Boolean).join(", ") + (bandas.length ? ` · ${bandas.length} bandas` : "")),
           h("div", { class: "acts" },
             S.modo === "site" && emb ? h("button", { class: "ouvir ag-ouvir", type: "button", "aria-pressed": String(ativo), onclick: () => tocar(emb, "Radar", str(d.nome) || rot, false) }, ativo ? "Tocando" : "Ouvir aqui") : null,
-            h("a", { href: safeUrl(d.url), target: "_blank", rel: "noopener", class: "ag-ref" }, "Spotify"),
+            safeUrl(d.url) ? h("a", { href: safeUrl(d.url), target: "_blank", rel: "noopener", class: "ag-ref" }, "Spotify") : h("span", { class: "pl-meta" }, "Seleção local · sem playlist no Spotify"),
             bandas.length ? h("details", null, h("summary", null, "Bandas"), h("p", null, bandas.join(", "))) : null));
       })),
-      p.em || mais ? h("p", { class: "pl-note" }, p.em ? h("span", { class: "pl-gerado" }, `Gerado em ${new Date(p.em).toLocaleDateString("pt-BR")}, a cada segunda e quinta; cinco músicas por banda, em bloco. `) : null,
+      p.em || mais ? h("p", { class: "pl-note" }, p.em ? h("span", { class: "pl-gerado" }, `Atualizado em ${new Date(p.em).toLocaleDateString("pt-BR")}. ${itens.every(({d}) => safeUrl(d.url)) ? "Cinco músicas por banda, em bloco." : "Artistas selecionados para futuras playlists."} `) : null,
         mais ? h("button", { type: "button", class: "ag-tog", "aria-expanded": String(aberto), onclick: () => { S.agPlInfo = !aberto; render(); } }, aberto ? "Esconder notas" : "Notas e versões anteriores") : null) : null,
       aberto && p.obs ? h("p", { class: "pl-note" }, str(p.obs)) : null,
       aberto && ant.length ? h("p", { class: "pl-note pl-old" }, "Versões anteriores: ", ant.map((a) => h("a", { href: safeUrl(a.url), target: "_blank", rel: "noopener" }, str(a.nome) || "playlist"))) : null);
@@ -2290,6 +2353,7 @@ aviso.textContent="Escolha o arquivo Banca - Faixa Oculta.json ou um PDF válido
         h("div", { class: "kicker mono" }, "Agenda · Radar cultural"),
         h("h2", null, "o que fazer no Rio"),
         h("p", { class: "lede" }, "Encontre shows, exposições, peças e sessões. Marque o que quer ver e registre suas idas no diário."),
+        avisarEdicao([ag.rodada?.em,ag.atualizado_em,...arr(ag.eventos).map(e=>e.adicionadoEm)].map(str).filter(Boolean).sort().at(-1),4,"Agenda",true),
         h("p", { class: "ag-varre" },
           ag.rodada && ag.rodada.em ? `Última varredura: ${new Date(ag.rodada.em).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}. ${resumo.slice(0, 220)}${resumo.length > 220 ? "…" : ""} ` : "",
           `${futuros} ${futuros === 1 ? "item" : "itens"} no radar.`));
@@ -2303,7 +2367,7 @@ aviso.textContent="Escolha o arquivo Banca - Faixa Oculta.json ou um PDF válido
         h("div", { class: "ag-busca", role: "search" },
           h("label", { for: "ag-q", class: "mono" }, "Buscar"),
           h("div", { class: "campo" }, campo, qOn ? h("button", { type: "button", "aria-label": "Limpar a busca", onclick: () => { S.agQ = ""; clearTimeout(agTm); render(); setTimeout(() => document.getElementById("ag-q")?.focus(), 0); } }, "Limpar") : null),
-          qOn ? h("p", { class: "ag-res", id: "ag-res", role: "status" }, `${n} ${n === 1 ? "evento encontrado" : "eventos encontrados"} em todo o radar (os filtros de data, lugar e tipo ficam pausados enquanto você busca).`) : null),
+          qOn ? h("p", { class: "ag-res", id: "ag-res", role: "status" }, `${n} ${n === 1 ? "evento encontrado" : "eventos encontrados"} entre eventos vigentes (os demais filtros ficam pausados enquanto você busca).`) : null),
         frow("Quando", h("div", { class: "ag-filtros", role: "group", "aria-label": "Quando" }, QUANDO_AG.map(([v, t]) => chip(S.agQuando, v, t, (x) => (S.agQuando = x))))),
         frow("Onde", h("div", { class: "ag-filtros", role: "group", "aria-label": "Onde" }, ONDE_AG.map(([v, t]) => chip(S.agOnde, v, t, (x) => (S.agOnde = x))))),
         frow("O quê", h("div", { class: "ag-filtros", role: "group", "aria-label": "O quê" }, chip(S.agTipo, "todos", "Tudo", (x) => (S.agTipo = x)),
@@ -3609,7 +3673,7 @@ aviso.textContent="Escolha o arquivo Banca - Faixa Oculta.json ou um PDF válido
     if (listas.length) partes.push(h("section", { class: "wrap secao", id: "mh-placar" },
       h("div", { class: "sec-head" }, h("span", { class: "num", "aria-hidden": "true" }, "00"), h("h3", null, "as listas"), h("p", null, "Quais listas já saíram e quais ainda esperamos.")),
       h("ul", { class: "mh-placar" }, principaisL.map((l) => h("li", null,
-        h("span", { class: `st ${l.status === "publicada" ? "ok" : "no"}` }, l.status === "publicada" ? `publicada${l.data ? " · " + fmtDataCurta(l.data) : ""}` : "aguardando"), h("br"),
+        h("span", { class: `st ${l.status === "publicada" ? "ok" : "no"}` }, l.status === "publicada" ? `publicada${l.data ? " · " + fmtDataCurta(l.data) : ""}` : l.status === "em_leitura" ? "publicada · leitura pendente" : "aguardando"), h("br"),
         safeUrl(l.url) ? h("a", { href: safeUrl(l.url), target: "_blank", rel: "noopener" }, str(l.nome)) : h("b", null, str(l.nome)),
         h("span", { class: "mh-met" }, ` · ${[l.area_rot, l.pais].map(str).filter(Boolean).join(" · ")}${l.tipo === "cancoes" ? " · canções, fora da pontuação de discos" : ""}`)))),
       complL.length ? h("details", { class: "mh-compl", style: "margin-top:14px" }, h("summary", null, `Listas complementares: ${nComplPub} lidas nesta rodada (somam só no consenso ampliado)`),
@@ -3877,7 +3941,7 @@ aviso.textContent="Escolha o arquivo Banca - Faixa Oculta.json ou um PDF válido
     main.replaceChildren();
     const sel = document.getElementById("edicao-sel");
     if (S.falhou) {
-      main.append(h("div", { class: "wrap estado" }, h("h3", null, "revista fora do ar"), h("p", null, "Não consegui carregar as edições. Recarregue a página em alguns instantes.")));
+      main.append(h("div", { class: "wrap estado" }, h("h3", null, "revista fora do ar"), h("p", null, "Não consegui carregar as edições. Recarregue a página em alguns instantes."),h("button",{class:"ler",type:"button",onclick:()=>location.reload()},"Tentar novamente"))) ;
       return;
     }
     renderAbas();
@@ -3893,7 +3957,10 @@ aviso.textContent="Escolha o arquivo Banca - Faixa Oculta.json ou um PDF válido
       if (S.aba === "banca") {
         if (!bancaLocal) { document.getElementById("edline").textContent="Jornais e revistas"; main.append(bancaRemota()); return; }
         document.getElementById("edline").textContent = "Jornais e revistas";
-        main.append(h("iframe", { title: "Banca de jornais e revistas", src: bancaLocal, style: "display:block;width:100%;height:calc(100dvh - 145px);min-height:480px;border:0" }));
+        main.append(h("div",{class:"wrap banca-local-acesso"},h("p",null,"A Banca local depende do servidor deste Mac."),
+          h("a",{href:bancaLocal,target:"_blank",rel:"noopener"},"Abrir Banca em nova janela ↗"),
+          h("button",{class:"ler",type:"button",onclick:()=>{main.replaceChildren(bancaRemota());}},"Usar índice ou PDF manualmente")),
+          h("iframe", { title: "Banca de jornais e revistas", src: bancaLocal, style: "display:block;width:100%;height:calc(100dvh - 145px);min-height:480px;border:0" }));
         return;
       }
       if (S.aba === "inicio") {
